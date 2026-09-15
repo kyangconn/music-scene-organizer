@@ -67,6 +67,9 @@ type Report struct {
 	WithTitle  int
 	WithYear   int
 
+	// The distinct counts describe the whole library and are independent of
+	// Options.Top, which only truncates the printed distributions.
+	DistinctGenres  int
 	DistinctArtists int
 	DistinctAlbums  int
 
@@ -251,6 +254,7 @@ func (c *collector) bump(distribution map[string]*ValueCount, value string) {
 
 func (c *collector) snapshot(top int) Report {
 	report := c.report
+	report.DistinctGenres = len(c.genres)
 	report.DistinctArtists = len(c.artists)
 	report.DistinctAlbums = len(c.albums)
 	report.Genres = ranked(c.genres, top)

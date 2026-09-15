@@ -71,13 +71,13 @@ func writeStatsReport(w io.Writer, report stats.Report, top int) {
 	writeCount(w, "with artist", report.WithArtist, report.Tracks)
 	writeCount(w, "with album", report.WithAlbum, report.Tracks)
 	writeCount(w, "with year", report.WithYear, report.Tracks)
-	writeField(w, "distinct genres", fmt.Sprintf("%d", len(report.Genres)))
+	writeField(w, "distinct genres", fmt.Sprintf("%d", report.DistinctGenres))
 	writeField(w, "distinct artists", fmt.Sprintf("%d", report.DistinctArtists))
 	writeField(w, "distinct albums", fmt.Sprintf("%d", report.DistinctAlbums))
 
-	writeDistribution(w, "Top genres", report.Genres, top)
-	writeDistribution(w, "Top artists", report.Artists, top)
-	writeDistribution(w, "Years", report.Years, top)
+	writeDistribution(w, "Top genres", report.Genres, report.DistinctGenres)
+	writeDistribution(w, "Top artists", report.Artists, report.DistinctArtists)
+	writeDistribution(w, "Years", report.Years, report.WithYear)
 
 	if len(report.Issues) == 0 {
 		return
@@ -99,15 +99,14 @@ func writeCount(w io.Writer, label string, count, total int) {
 	writeField(w, label, value)
 }
 
-// writeDistribution prints one ranked list. Values are printed with quotes
-// because real tags contain leading and trailing oddities.
-func writeDistribution(w io.Writer, title string, entries []stats.ValueCount, top int) {
+// writeDistribution prints one ranked list, noting when it is truncated.
+func writeDistribution(w io.Writer, title string, entries []stats.ValueCount, distinct int) {
 	if len(entries) == 0 {
 		return
 	}
 	heading := title
-	if top > 0 && len(entries) >= top {
-		heading = fmt.Sprintf("%s (showing %d of at least %d)", title, len(entries), len(entries))
+	if distinct > len(entries) {
+		heading = fmt.Sprintf("%s (top %d of %d)", title, len(entries), distinct)
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, heading)
@@ -151,7 +150,7 @@ func writeStatsJSON(w io.Writer, report stats.Report) error {
 		WithArtist:      report.WithArtist,
 		WithAlbum:       report.WithAlbum,
 		WithYear:        report.WithYear,
-		DistinctGenres:  len(report.Genres),
+		DistinctGenres:  report.DistinctGenres,
 		DistinctArtists: report.DistinctArtists,
 		DistinctAlbums:  report.DistinctAlbums,
 		Genres:          report.Genres,

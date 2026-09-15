@@ -131,6 +131,10 @@ func TestCollectHonoursTopLimit(t *testing.T) {
 	if len(report.Genres) != 3 {
 		t.Errorf("Genres = %+v, want only the top 3", report.Genres)
 	}
+	if report.DistinctGenres != 5 {
+		t.Errorf("DistinctGenres = %d, want the full count of 5: Top must only truncate the list",
+			report.DistinctGenres)
+	}
 	if report.WithGenre != 5 {
 		t.Errorf("WithGenre = %d, want the coverage to stay complete", report.WithGenre)
 	}
