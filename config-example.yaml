@@ -1,0 +1,73 @@
+# mso configuration example.
+#
+# Copy to mso.yaml (or point `--config` at it) and uncomment what you need.
+# Every optional capability is off by default: with this file untouched, mso
+# only reads the directories you list and never writes playlists, calls an
+# analyzer, or contacts a Music Online instance.
+
+# Controlled scan roots. Read-only: mso never moves, rewrites, or deletes
+# anything below them. Overlapping roots are rejected as a configuration error.
+roots: []
+# roots:
+#   - path: /srv/music
+#     recursive: true        # default is true
+#   - path: D:\Music\Live
+#     recursive: false
+
+# Local embedded store for scan results, classifications, human overrides, and
+# error bookkeeping.
+state:
+  enabled: false
+  path: mso-state.db
+
+scan:
+  # Accepted audio extensions, lower-case. A missing leading dot is added.
+  extensions: [.aac, .aif, .aiff, .ape, .dsf, .flac, .m4a, .mp3, .oga, .ogg, .opus, .wav, .wma, .wv]
+  # Symlinked files and directories are skipped unless this is enabled, so a
+  # scan cannot escape its roots by accident.
+  follow_symlinks: false
+  # Skip files modified more recently than this, so a library that is still
+  # being copied is not scanned half-written. 0 disables the wait.
+  min_file_age_seconds: 30
+
+# Optional DSP/model evidence source. It only adds weak evidence: scanning,
+# classifying, and exporting must keep working while it is disabled or offline.
+analyzer:
+  enabled: false
+  mode: disabled             # disabled | http
+  endpoint: ""               # e.g. http://127.0.0.1:8090/v1/analyze
+  timeout_seconds: 300
+
+# Explainable scene preset classification. The preset identifiers are stable:
+# calm_flow, kinetic_pulse, cosmic_drift, bass_impact.
+classify:
+  enabled: false
+  # Minimum top score for an automatic decision, in (0, 1].
+  auto_threshold: 0.65
+  # Send a track to review when the two best presets are closer than this.
+  review_margin: 0.12
+
+# Human confirmation workflow for low-confidence or conflicting tracks.
+review:
+  enabled: false
+
+# Playlist export. Each format has its own switch; path_mode records how the
+# playlist references tracks (relative | absolute).
+export:
+  m3u8:
+    enabled: false
+    output_dir: playlists
+    path_mode: relative
+  xspf:
+    enabled: false
+    output_dir: playlists
+    path_mode: relative
+  # Also export the "needs confirmation" list.
+  pending_playlist: false
+
+# Optional sync target: a Music Online instance. Off by default; the tool is
+# fully usable without it, and the instance is never treated as classification
+# truth. Credentials are supplied out of band, not stored in this file.
+sync:
+  enabled: false
+  endpoint: ""               # e.g. https://music.example.com

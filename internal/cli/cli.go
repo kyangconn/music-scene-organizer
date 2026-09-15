@@ -7,10 +7,9 @@
 package cli
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/kyangconn/music-scene-organizer/internal/buildinfo"
 )
@@ -18,42 +17,62 @@ import (
 // ProgramName prefixes usage text and error messages.
 const ProgramName = "mso"
 
+// command is one entry in the command table.
+type command struct {
+	name  string
+	usage string
+	run   func(args []string, stdout, stderr io.Writer) error
+}
+
+// commands returns the complete command surface in the order it is listed to
+// the user.
+func commands() []command {
+	return []command{
+		{name: "config", usage: "Show the effective configuration", run: runConfig},
+		{name: "help", usage: "Show this message", run: runHelp},
+		{name: "version", usage: "Print the version", run: runVersion},
+	}
+}
+
 // Run performs one command-line invocation. Normal output goes to stdout,
 // diagnostics to stderr, and failures are returned instead of exiting so the
 // dispatch stays testable.
 func Run(args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet(ProgramName, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.Usage = func() { writeUsage(stderr) }
-
-	showVersion := flags.Bool("version", false, "print the version and exit")
-	if err := flags.Parse(args); err != nil {
-		// -h and -help are successful requests for usage, not failures.
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
-	}
-	if *showVersion {
-		fmt.Fprintln(stdout, buildinfo.Version)
-		return nil
-	}
-
-	command := "help"
-	if flags.NArg() > 0 {
-		command = flags.Arg(0)
-	}
-
-	switch command {
-	case "help":
+	if len(args) == 0 {
 		writeUsage(stdout)
 		return nil
-	case "version":
-		fmt.Fprintln(stdout, buildinfo.Version)
-		return nil
-	default:
-		return fmt.Errorf("unknown command %q (run %q to list commands)", command, ProgramName+" help")
 	}
+
+	name := args[0]
+	if strings.HasPrefix(name, "-") {
+		switch name {
+		case "-h", "-help", "--help":
+			writeUsage(stdout)
+			return nil
+		case "-version", "--version":
+			fmt.Fprintln(stdout, buildinfo.Version)
+			return nil
+		default:
+			return fmt.Errorf("unknown flag %q (run %q to list commands)", name, ProgramName+" help")
+		}
+	}
+
+	for _, cmd := range commands() {
+		if cmd.name == name {
+			return cmd.run(args[1:], stdout, stderr)
+		}
+	}
+	return fmt.Errorf("unknown command %q (run %q to list commands)", name, ProgramName+" help")
+}
+
+func runHelp(_ []string, stdout, _ io.Writer) error {
+	writeUsage(stdout)
+	return nil
+}
+
+func runVersion(_ []string, stdout, _ io.Writer) error {
+	fmt.Fprintln(stdout, buildinfo.Version)
+	return nil
 }
 
 // writeUsage prints the command list.
@@ -64,7 +83,8 @@ Usage:
   %s <command> [flags]
 
 Commands:
-  help      Show this message
-  version   Print the version
 `, ProgramName, ProgramName)
+	for _, cmd := range commands() {
+		fmt.Fprintf(w, "  %-9s %s\n", cmd.name, cmd.usage)
+	}
 }
