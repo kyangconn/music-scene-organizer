@@ -2,8 +2,10 @@
 
 Two things make this practical on a real collection:
 
-* **album grouping** - an OST album is usually uniform in style even when its
-  tags are not, so undecided tracks inherit the album's majority preset;
+* **album grouping** - undecided tracks are grouped by album so one answer can
+  settle the group. An album majority is offered as a *suggestion* only: albums
+  are not reliably uniform (the library owner found both calm and driving tracks
+  inside one World of Warships OST), so nothing is decided without a human;
 * **a decision sheet** - everything still undecided is grouped by album with a
   track count, so one answer settles a whole album instead of one answer per
   file.
@@ -29,7 +31,7 @@ class Entry:
     canonical_ids: tuple[str, ...] = ()
     raw_genres: tuple[str, ...] = ()
     unknown_values: tuple[str, ...] = ()
-    inherited_from_album: bool = False
+    album_suggestion: str | None = None
 
 
 @dataclass
@@ -40,6 +42,14 @@ class AlbumGroup:
     artist: str
     entries: list[Entry] = field(default_factory=list)
     hints: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def suggestion(self) -> str | None:
+        """What the album's already-decided tracks hint at, if anything."""
+        for entry in self.entries:
+            if entry.album_suggestion:
+                return entry.album_suggestion
+        return None
 
     @property
     def size(self) -> int:
@@ -68,7 +78,11 @@ class Library:
         return [e for e in self.entries if e.decision.outcome is presets.Outcome.REVIEW]
 
     def review_albums(self, minimum_size: int = 2) -> list[AlbumGroup]:
-        """Group the undecided tracks by album, largest first."""
+        """Group the undecided tracks by album, largest first.
+
+        A small group still qualifies when the album has a suggestion: knowing
+        the rest of the album makes even a single track a one-keystroke answer.
+        """
         groups: dict[tuple[str, str], AlbumGroup] = {}
         for entry in self.review:
             key = (entry.track.display_album.casefold(), entry.track.display_artist.casefold())
@@ -79,7 +93,11 @@ class Library:
             group.entries.append(entry)
             for value in entry.raw_genres:
                 group.hints[value] += 1
-        big = [group for group in groups.values() if group.size >= minimum_size]
+        big = [
+            group
+            for group in groups.values()
+            if group.size >= minimum_size or group.suggestion
+        ]
         return sorted(big, key=lambda group: (-group.size, group.album.casefold()))
 
     def review_singles(self) -> list[Entry]:
@@ -123,9 +141,9 @@ def organize(
     *,
     auto_threshold: float = 0.65,
     review_margin: float = 0.12,
-    inherit_from_album: bool = True,
+    suggest_from_album: bool = True,
 ) -> Library:
-    """Classify every track and, optionally, let albums settle their own strays."""
+    """Classify every track and annotate the strays with their album's hint."""
     library = Library()
     for track in tracks:
         if not track.readable:
@@ -135,16 +153,18 @@ def organize(
             classify(track, auto_threshold=auto_threshold, review_margin=review_margin)
         )
 
-    if inherit_from_album:
-        _apply_album_majority(library)
+    if suggest_from_album:
+        _suggest_from_album(library)
     return library
 
 
-def _apply_album_majority(library: Library) -> None:
-    """Give undecided tracks the album's majority preset.
+def _suggest_from_album(library: Library) -> None:
+    """Annotate undecided tracks with their album's majority preset.
 
-    Only used when an album has an actual majority among its decided tracks, so
-    a single confident track cannot drag a whole compilation with it.
+    This is deliberately *not* a decision. Albums are not reliably uniform - a
+    game or film soundtrack can hold both calm and driving cues - so the hint is
+    carried into the review sheet for a human to accept in one keystroke, and a
+    single confident track can never drag a whole compilation with it.
     """
     groups: dict[str, list[Entry]] = defaultdict(list)
     for entry in library.entries:
@@ -166,13 +186,5 @@ def _apply_album_majority(library: Library) -> None:
         if count < 2 or count / decided < 0.6:
             continue
         for entry in entries:
-            if entry.decision.outcome is not presets.Outcome.REVIEW:
-                continue
-            entry.decision = presets.Decision(
-                outcome=presets.Outcome.PRESET,
-                preset=preset,
-                confidence=count / decided,
-                evidence=[f"album majority: {count}/{decided}"],
-                reason=f"inherited from album {entry.track.display_album!r}",
-            )
-            entry.inherited_from_album = True
+            if entry.decision.outcome is presets.Outcome.REVIEW:
+                entry.album_suggestion = preset

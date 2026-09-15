@@ -100,24 +100,37 @@ class AlbumInheritanceTest(unittest.TestCase):
     def _track(self, name: str, album: str, genres_: tuple[str, ...]) -> Track:
         return Track(path=Path(f"/music/{name}"), album=album, artist="Someone", genres=genres_)
 
-    def test_undecided_tracks_inherit_a_clear_album_majority(self) -> None:
+    def test_album_majority_is_only_a_suggestion(self) -> None:
+        # An album hint must never decide on its own: soundtracks can hold both
+        # calm and driving cues.
         tracks = [
             self._track("1.flac", "Stellaris", ("Dubstep",)),
             self._track("2.flac", "Stellaris", ("Dubstep",)),
             self._track("3.flac", "Stellaris", ("Soundtrack",)),
         ]
         library = organize.organize(tracks)
-        inherited = [entry for entry in library.entries if entry.inherited_from_album]
-        self.assertEqual(len(inherited), 1)
-        self.assertEqual(inherited[0].decision.preset, "bass_impact")
+        undecided = [entry for entry in library.entries if entry.track.path.name == "3.flac"]
+        self.assertEqual(len(undecided), 1)
+        self.assertIs(undecided[0].decision.outcome, presets.Outcome.REVIEW)
+        self.assertEqual(undecided[0].album_suggestion, "bass_impact")
 
-    def test_a_single_confident_track_does_not_carry_an_album(self) -> None:
+    def test_suggestion_reaches_the_album_group(self) -> None:
+        tracks = [
+            self._track("1.flac", "Stellaris", ("Dubstep",)),
+            self._track("2.flac", "Stellaris", ("Dubstep",)),
+            self._track("3.flac", "Stellaris", ("Soundtrack",)),
+        ]
+        groups = organize.organize(tracks).review_albums()
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0].suggestion, "bass_impact")
+
+    def test_a_single_confident_track_makes_no_suggestion(self) -> None:
         tracks = [
             self._track("1.flac", "Mixed", ("Dubstep",)),
             self._track("2.flac", "Mixed", ("Soundtrack",)),
         ]
         library = organize.organize(tracks)
-        self.assertFalse(any(entry.inherited_from_album for entry in library.entries))
+        self.assertFalse(any(entry.album_suggestion for entry in library.entries))
 
     def test_single_track_albums_are_untouched(self) -> None:
         library = organize.organize([self._track("1.flac", "Solo", ("Soundtrack",))])

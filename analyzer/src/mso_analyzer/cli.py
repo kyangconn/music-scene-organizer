@@ -183,11 +183,8 @@ def print_summary(library: organize_module.Library, written: list[Path], report_
     print()
 
     for preset in presets.PRESETS:
-        entries = library.by_preset[preset]
         label = export_module.PRESET_LABELS[preset]
-        inherited = sum(1 for entry in entries if entry.inherited_from_album)
-        note = f"  (其中 {inherited} 首来自专辑多数票)" if inherited else ""
-        print(f"  {preset:15s} {label}  {len(entries):4d} 首{note}")
+        print(f"  {preset:15s} {label}  {len(library.by_preset[preset]):4d} 首")
 
     print(f"  {'out_of_scope':15s} {export_module.PRESET_LABELS['out_of_scope']}  {len(library.out_of_scope):4d} 首")
     print(f"  {'review':15s} {export_module.PRESET_LABELS['review']}  {len(library.review):4d} 首")
@@ -195,9 +192,11 @@ def print_summary(library: organize_module.Library, written: list[Path], report_
     albums = library.review_albums()
     singles = library.review_singles()
     if albums:
+        suggested = sum(1 for group in albums if group.suggestion)
         print()
         print(f"待确认：{len(albums)} 张专辑覆盖 {sum(group.size for group in albums)} 首，"
-              f"只需 {len(albums)} 个决定；另有 {len(singles)} 首单曲无法靠专辑归并")
+              f"只需 {len(albums)} 个决定（其中 {suggested} 组已有专辑多数票建议）")
+        print(f"另有 {len(singles)} 首单曲无法靠专辑归并")
     if written:
         print()
         print("已写出歌单：")
@@ -215,16 +214,23 @@ def write_report(out_dir: Path, library: organize_module.Library, written: list[
     lines.append("")
     lines.append("每张专辑只要给一个答案，整张就归入对应预设；不改源文件。")
     lines.append("")
+    lines.append("「建议」只是同一专辑里已定曲目的多数意见，**不是结论**——一张 OST 里完全")
+    lines.append("可能既有静谧也有律动，所以它只用来省一次输入，不用来替你拍板。")
+    lines.append("")
 
     albums = library.review_albums()
     if albums:
         lines.append(f"## 按专辑（{len(albums)} 个决定，覆盖 {sum(g.size for g in albums)} 首）")
         lines.append("")
-        lines.append("| # | 曲目数 | 专辑 | 艺术家 | 标签线索 | 你的决定 |")
-        lines.append("| - | -----: | ---- | ------ | -------- | -------- |")
+        lines.append("| # | 曲目数 | 专辑 | 艺术家 | 标签线索 | 建议 | 你的决定 |")
+        lines.append("| - | -----: | ---- | ------ | -------- | ---- | -------- |")
         for index, group in enumerate(albums, start=1):
             hints = "、".join(f"{value}×{count}" for value, count in group.hints.most_common(3)) or "（无流派标签）"
-            lines.append(f"| {index} | {group.size} | {group.album} | {group.artist} | {hints} | |")
+            suggestion = export_module.PRESET_LABELS.get(group.suggestion, "") if group.suggestion else ""
+            lines.append(
+                f"| {index} | {group.size} | {group.album} | {group.artist} | {hints} "
+                f"| {suggestion} | |"
+            )
         lines.append("")
 
     singles = library.review_singles()
