@@ -16,7 +16,7 @@ import (
 func runConfig(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet(ProgramName+" config", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	path := flags.String("config", "", "path to the configuration file (default: search mso.yaml and XDG paths)")
+	path := flags.String("config", "", configFlagUsage)
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -91,6 +91,17 @@ func printConfig(w io.Writer, cfg config.Config, source string) {
 	writeField(w, "sync", fmt.Sprintf(
 		"%s  endpoint=%s", enabledLabel(cfg.Sync.Enabled), emptyAsNone(cfg.Sync.Endpoint),
 	))
+
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Capabilities")
+	for _, capability := range capabilities() {
+		status := "implemented"
+		if !capability.implemented {
+			status = "not implemented yet"
+		}
+		fmt.Fprintf(w, "  %-10s %-9s %-19s switch: %s\n",
+			capability.label, enabledLabel(capability.enabled(cfg)), status, capability.switches)
+	}
 }
 
 // writeField prints one aligned "key  value" line.

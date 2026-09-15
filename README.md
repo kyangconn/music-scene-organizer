@@ -8,8 +8,8 @@ Music Online 实例只是一个**可选**的同步目标，绝不是分类真值
 
 源音频只读——工具不会移动、覆盖或删除原始文件。
 
-> 状态：早期骨架。已有命令行入口、配置开关、`config` 与只读的 `scan`；
-> 分析、分类、审核、导出和同步按模块逐步加入。
+> 状态：早期骨架。`scan` 已可用（只读）；`analyze`、`classify`、`review`、`export`、
+> `sync` 已声明并接好开关，但尚未实现——调用时会明确报错，而不是静默什么都不做。
 
 ## 构建与运行
 
@@ -22,6 +22,21 @@ make build      # 输出 bin/mso
 ./bin/mso scan --list       # 额外列出每个文件
 ./bin/mso scan --json       # 机器可读结果，便于后续流水线
 ```
+
+## 命令与状态
+
+`mso help` 只把已实现的命令列在 `Commands` 下；已声明但未实现的命令单独列出并标注开关。
+
+| 命令 | 开关 | 状态 |
+| --- | --- | --- |
+| `config` | — | 可用：打印生效配置与能力表 |
+| `scan` | `roots` | 可用：只读扫描，输出汇总 / `--list` / `--json` |
+| `analyze` | `analyzer.enabled` | 未实现 |
+| `classify` | `classify.enabled` | 未实现 |
+| `review` | `review.enabled` | 未实现 |
+| `export` | `export.m3u8.enabled`、`export.xspf.enabled`、`export.pending_playlist` | 未实现 |
+| `sync` | `sync.enabled` | 未实现 |
+| （无命令） | `state.enabled` | 未实现：本地状态库 |
 
 ## 扫描
 
@@ -79,8 +94,9 @@ make build      # 编译到 bin/（可用 VERSION=x.y.z 注入版本号）
 ├── cmd/mso/          # 命令行入口（保持极薄）
 ├── internal/
 │   ├── buildinfo/    # 版本信息（发布构建用 -ldflags 注入）
-│   ├── cli/          # 参数解析、命令分发、命令表
-│   └── config/       # 配置结构、默认值、加载与校验
+│   ├── cli/          # 参数解析、命令分发、能力表
+│   ├── config/       # 配置结构、默认值、加载与校验
+│   └── scan/         # 只读的音频文件发现
 ├── config-example.yaml
 └── Makefile
 ```

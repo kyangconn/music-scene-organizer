@@ -21,7 +21,7 @@ import (
 func runScan(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet(ProgramName+" scan", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	path := flags.String("config", "", "path to the configuration file (default: search mso.yaml and XDG paths)")
+	path := flags.String("config", "", configFlagUsage)
 	asJSON := flags.Bool("json", false, "print the full result as JSON")
 	list := flags.Bool("list", false, "list every discovered track")
 	if err := flags.Parse(args); err != nil {

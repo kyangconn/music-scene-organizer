@@ -1,14 +1,16 @@
 // Package cli implements the mso command line: it parses arguments, dispatches
 // to commands, and owns the user-facing command list.
 //
-// The command list only advertises behavior that exists. Commands are
-// registered as their modules land, so the CLI never promises a capability that
-// would silently do nothing.
+// Every optional capability is declared with the configuration switch that
+// turns it on. Commands whose module has not landed yet are listed separately
+// as declared-but-unimplemented and fail with an explicit message, so the CLI
+// never quietly does nothing.
 package cli
 
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/kyangconn/music-scene-organizer/internal/buildinfo"
@@ -17,22 +19,47 @@ import (
 // ProgramName prefixes usage text and error messages.
 const ProgramName = "mso"
 
-// command is one entry in the command table.
+// command is one runnable entry in the command table.
 type command struct {
-	name  string
-	usage string
-	run   func(args []string, stdout, stderr io.Writer) error
+	name        string
+	usage       string
+	implemented bool
+	run         func(args []string, stdout, stderr io.Writer) error
 }
 
-// commands returns the complete command surface in the order it is listed to
-// the user.
-func commands() []command {
-	return []command{
-		{name: "config", usage: "Show the effective configuration", run: runConfig},
-		{name: "help", usage: "Show this message", run: runHelp},
-		{name: "scan", usage: "List audio files under the configured roots (read-only)", run: runScan},
-		{name: "version", usage: "Print the version", run: runVersion},
+// commandTable returns every command the CLI accepts: the built-ins plus the
+// capabilities that have a command, sorted by name.
+func commandTable() []command {
+	table := []command{
+		{name: "config", usage: "Show the effective configuration", implemented: true, run: runConfig},
+		{name: "help", usage: "Show this message", implemented: true, run: runHelp},
+		{name: "version", usage: "Print the version", implemented: true, run: runVersion},
 	}
+	for _, capability := range capabilities() {
+		if capability.command == "" {
+			continue
+		}
+		table = append(table, command{
+			name:        capability.command,
+			usage:       capability.usage,
+			implemented: capability.implemented,
+			run:         capability.run,
+		})
+	}
+	sort.Slice(table, func(i, j int) bool { return table[i].name < table[j].name })
+	return table
+}
+
+// pendingCapabilities returns the declared capabilities whose module has not
+// landed yet.
+func pendingCapabilities() []capability {
+	var pending []capability
+	for _, capability := range capabilities() {
+		if capability.command != "" && !capability.implemented {
+			pending = append(pending, capability)
+		}
+	}
+	return pending
 }
 
 // Run performs one command-line invocation. Normal output goes to stdout,
@@ -58,7 +85,7 @@ func Run(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
-	for _, cmd := range commands() {
+	for _, cmd := range commandTable() {
 		if cmd.name == name {
 			return cmd.run(args[1:], stdout, stderr)
 		}
@@ -76,7 +103,8 @@ func runVersion(_ []string, stdout, _ io.Writer) error {
 	return nil
 }
 
-// writeUsage prints the command list.
+// writeUsage prints the implemented command list, followed by the commands
+// that are declared but not implemented yet.
 func writeUsage(w io.Writer) {
 	fmt.Fprintf(w, `%s - local music scene organizer
 
@@ -85,7 +113,20 @@ Usage:
 
 Commands:
 `, ProgramName, ProgramName)
-	for _, cmd := range commands() {
+	for _, cmd := range commandTable() {
+		if !cmd.implemented {
+			continue
+		}
 		fmt.Fprintf(w, "  %-9s %s\n", cmd.name, cmd.usage)
+	}
+
+	pending := pendingCapabilities()
+	if len(pending) == 0 {
+		return
+	}
+	fmt.Fprint(w, "\nDeclared but not implemented yet, each behind a configuration switch:\n")
+	for _, capability := range pending {
+		fmt.Fprintf(w, "  %-9s %s\n", capability.command, capability.usage)
+		fmt.Fprintf(w, "  %-9s switch: %s\n", "", capability.switches)
 	}
 }

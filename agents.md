@@ -18,7 +18,9 @@ never the source of truth for classification.
    enabled from configuration. Defaults are off or local-only; nothing is
    hardcoded on, and no command silently does nothing.
 3. **Fail loudly on unimplemented switches.** Enabling a capability that does
-   not exist yet must return a clear error, never a silent no-op.
+   not exist yet must return a clear error, never a silent no-op. Declared but
+   unimplemented commands are registered in `internal/cli/capabilities.go`, so
+   the switch, the command, and the status stay in one place.
 4. **Local-first.** Scanning, classifying, and exporting work with no network
    access. Network features degrade gracefully when their target is offline.
 5. **Human decisions win.** Automated results and human overrides are stored
@@ -29,7 +31,9 @@ never the source of truth for classification.
 - `cmd/mso/` — command-line entry point. Keep it thin: parse, wire, run.
 - `internal/<module>/` — one package per capability (`config`, `scan`,
   `export`, `sync`, ...). Modules are added as they are implemented, not as
-  empty placeholders.
+  empty placeholders. A capability that is not implemented yet still gets its
+  switch and its entry in the capability table, and fails with an explicit
+  message when invoked.
 - Configuration is validated at the boundary: load and validate once, then
   hand an immutable value to the modules. Inner packages never read global
   configuration or fill in defaults on their own.

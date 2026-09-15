@@ -83,7 +83,7 @@ func TestRunHelpListsEveryCommand(t *testing.T) {
 	if err := Run([]string{"help"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
-	for _, cmd := range commands() {
+	for _, cmd := range commandTable() {
 		if !strings.Contains(stdout.String(), cmd.name) {
 			t.Errorf("usage does not list command %q:\n%s", cmd.name, stdout.String())
 		}
