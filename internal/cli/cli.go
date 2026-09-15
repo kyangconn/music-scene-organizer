@@ -30,6 +30,7 @@ func commands() []command {
 	return []command{
 		{name: "config", usage: "Show the effective configuration", run: runConfig},
 		{name: "help", usage: "Show this message", run: runHelp},
+		{name: "scan", usage: "List audio files under the configured roots (read-only)", run: runScan},
 		{name: "version", usage: "Print the version", run: runVersion},
 	}
 }
