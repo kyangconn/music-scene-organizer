@@ -1,18 +1,13 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
-	"github.com/kyangconn/music-scene-organizer/internal/config"
 	"github.com/kyangconn/music-scene-organizer/internal/scan"
 )
 
@@ -34,36 +29,16 @@ func runScan(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("scan: unexpected argument %q", flags.Arg(0))
 	}
 
-	source, err := resolveConfigPath(*path)
-	if err != nil {
-		return err
-	}
-	cfg, err := config.Load(source)
+	cfg, source, err := loadConfig(*path)
 	if err != nil {
 		return err
 	}
 
-	roots := scanRoots(cfg)
-	if len(roots) == 0 {
-		return fmt.Errorf("no scan roots configured: add roots to %s", configHint(source))
-	}
-	if err := scan.ValidateRoots(roots); err != nil {
-		return err
-	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := interruptContext()
 	defer stop()
 
-	result, err := scan.Run(ctx, scan.Options{
-		Roots:          roots,
-		Extensions:     cfg.Scan.Extensions,
-		FollowSymlinks: cfg.Scan.FollowSymlinks,
-		MinFileAge:     time.Duration(cfg.Scan.MinFileAgeSeconds) * time.Second,
-	})
-	switch {
-	case errors.Is(err, context.Canceled):
-		return errors.New("scan cancelled")
-	case err != nil:
+	roots, result, err := scanConfiguredRoots(ctx, cfg, source)
+	if err != nil {
 		return err
 	}
 
@@ -72,22 +47,6 @@ func runScan(args []string, stdout, stderr io.Writer) error {
 	}
 	writeScanReport(stdout, roots, result, cfg.Scan.MinFileAgeSeconds, *list)
 	return nil
-}
-
-// scanRoots converts the configured roots into scanner input.
-func scanRoots(cfg config.Config) []scan.Root {
-	roots := make([]scan.Root, 0, len(cfg.Roots))
-	for _, root := range cfg.Roots {
-		roots = append(roots, scan.Root{Path: root.Path, Recursive: root.Recursive})
-	}
-	return roots
-}
-
-func configHint(source string) string {
-	if source == "" {
-		return "mso.yaml"
-	}
-	return source
 }
 
 // rootSummary aggregates one root's contribution to a result.

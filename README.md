@@ -8,8 +8,8 @@ Music Online 实例只是一个**可选**的同步目标，绝不是分类真值
 
 源音频只读——工具不会移动、覆盖或删除原始文件。
 
-> 状态：早期骨架。`scan` 已可用（只读）；`analyze`、`classify`、`review`、`export`、
-> `sync` 已声明并接好开关，但尚未实现——调用时会明确报错，而不是静默什么都不做。
+> 状态：早期骨架。`scan` 与 `stats` 已可用（只读）；`analyze`、`classify`、`review`、
+> `export`、`sync` 已声明并接好开关，但尚未实现——调用时会明确报错，而不是静默什么都不做。
 
 ## 构建与运行
 
@@ -21,6 +21,8 @@ make build      # 输出 bin/mso
 ./bin/mso scan              # 扫描配置里的 roots（只读）
 ./bin/mso scan --list       # 额外列出每个文件
 ./bin/mso scan --json       # 机器可读结果，便于后续流水线
+./bin/mso stats             # 读取内嵌标签，汇总覆盖率与流派/艺术家/年份分布
+./bin/mso stats --top 0 --json   # 全量分布，机器可读
 ```
 
 ## 命令与状态
@@ -31,6 +33,7 @@ make build      # 输出 bin/mso
 | --- | --- | --- |
 | `config` | — | 可用：打印生效配置与能力表 |
 | `scan` | `roots` | 可用：只读扫描，输出汇总 / `--list` / `--json` |
+| `stats` | `roots` | 可用：标签覆盖率与流派/艺术家/年份分布 |
 | `analyze` | `analyzer.enabled` | 未实现 |
 | `classify` | `classify.enabled` | 未实现 |
 | `review` | `review.enabled` | 未实现 |
@@ -48,6 +51,19 @@ make build      # 输出 bin/mso
 - 默认跳过 30 秒内修改过的文件，避免读到仍在拷贝中的文件；`scan.min_file_age_seconds: 0` 关闭。
 - 无法读取的子目录不会中断扫描：计入 `issues` 并在结尾列出，其余曲目照常返回。
 - 每个 root 在扫描前必须是存在的目录，否则直接报错——配置错误要吵闹，运行期 I/O 问题才收集。
+
+## 统计
+
+`stats` 在 `scan` 的基础上读取内嵌标签（FLAC/Vorbis、MP3/ID3、MP4、OGG），只读不改写，
+输出标签覆盖率与流派、艺术家、年份分布。
+
+- 只读取文件头，不解码音频：1376 首 / 72 GiB 的实测耗时约 9 秒。
+- 读不到标签的文件与读取失败的文件分开计数，后者逐条列在 `Issues` 里，不影响其余文件。
+- 流派值按原样统计，只在 `/ ; \ |` 处拆分——空格分隔的 `Drum & Bass` 这类名字不会被拆坏。
+  `Drum And BassDrumstepElectronic` 这种没有分隔符的拼接值需要后面的规范化层处理，统计层
+  不猜。
+- 大小写不同的写法（`Ambient` / `ambient`）合并计数，展示首次出现的拼写。
+- `3/12` 这类位置写法会被还原成 `3` + 总数 `12`，因为底层标签库只做纯整数解析。
 
 ## 配置
 
@@ -96,7 +112,9 @@ make build      # 编译到 bin/（可用 VERSION=x.y.z 注入版本号）
 │   ├── buildinfo/    # 版本信息（发布构建用 -ldflags 注入）
 │   ├── cli/          # 参数解析、命令分发、能力表
 │   ├── config/       # 配置结构、默认值、加载与校验
-│   └── scan/         # 只读的音频文件发现
+│   ├── scan/         # 只读的音频文件发现
+│   ├── stats/        # 标签覆盖率与分布聚合
+│   └── tags/         # 内嵌标签读取（含测试用小型 fixture）
 ├── config-example.yaml
 └── Makefile
 ```

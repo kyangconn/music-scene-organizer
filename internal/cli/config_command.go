@@ -104,35 +104,9 @@ func printConfig(w io.Writer, cfg config.Config, source string) {
 	}
 }
 
-// writeField prints one aligned "key  value" line.
-func writeField(w io.Writer, key, value string) {
-	fmt.Fprintf(w, "  %-14s %s\n", key, value)
-}
-
-func enabledLabel(enabled bool) string {
-	if enabled {
-		return "enabled"
-	}
-	return "disabled"
-}
-
-func recursionLabel(recursive bool) string {
-	if recursive {
-		return "recursive"
-	}
-	return "top level only"
-}
-
 func playlistLabel(playlist config.Playlist) string {
 	if !playlist.Enabled {
 		return "disabled"
 	}
 	return fmt.Sprintf("enabled (dir=%s, path_mode=%s)", playlist.OutputDir, playlist.PathMode)
-}
-
-func emptyAsNone(value string) string {
-	if value == "" {
-		return "(unset)"
-	}
-	return value
 }

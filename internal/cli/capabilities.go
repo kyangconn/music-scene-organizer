@@ -79,6 +79,14 @@ func capabilities() []capability {
 			run:         runScan,
 		},
 		{
+			command: "stats", label: "stats",
+			usage:       "Summarise tag coverage and the genre, artist, and year spread",
+			switches:    "roots",
+			implemented: true,
+			enabled:     func(cfg config.Config) bool { return len(cfg.Roots) > 0 },
+			run:         runStats,
+		},
+		{
 			label:    "state",
 			usage:    "Local embedded store for scan results, classifications, and overrides",
 			switches: "state.enabled",
