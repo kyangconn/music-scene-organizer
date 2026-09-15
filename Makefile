@@ -4,7 +4,8 @@ BINARY  := mso
 CMD_PKG := ./cmd/mso
 BIN_DIR := bin
 VERSION ?= 0.1.0-dev
-LDFLAGS := -X main.version=$(VERSION)
+VERSION_PKG := github.com/kyangconn/music-scene-organizer/internal/buildinfo
+LDFLAGS     := -X $(VERSION_PKG).Version=$(VERSION)
 
 .PHONY: help build test test-race fmt vet lint tidy clean
 
