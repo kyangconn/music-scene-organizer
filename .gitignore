@@ -35,3 +35,9 @@ go.work.sum
 .idea/
 .vscode/
 .trae/
+
+# Python analyzer
+__pycache__/
+*.py[cod]
+.venv/
+analyzer/out/
