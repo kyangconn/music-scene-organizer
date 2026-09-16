@@ -275,7 +275,7 @@ def decision_dump(library: organize_module.Library) -> dict:
                 "outcome": entry.decision.outcome.value,
                 "preset": entry.decision.preset,
                 "confidence": round(entry.decision.confidence, 3),
-                "inherited_from_album": entry.inherited_from_album,
+                "album_suggestion": entry.album_suggestion,
                 "reason": entry.decision.reason,
             }
             for entry in library.entries
