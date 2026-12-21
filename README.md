@@ -3,6 +3,8 @@
 本地优先的音乐场景整理器：递归扫描受控目录，基于可解释的证据给出四个场景预设，并把
 结果导出为播放器可直接导入的歌单。
 
+> **NO CLAUDE / 禁止 Claude 处理**：本项目采用 MITNC-1.0。除许可证条款外，本项目明确禁止任何个人或机构使用 Claude、Claude Code 或任何 Anthropic 模型/API（无论直接使用，还是通过第三方 IDE、平台、API 或 Agent 间接调用）读取、复制、修改、审查、训练或以其他方式处理本仓库的任何内容。使用非 Anthropic 工具不受此限。
+
 它刻意与 Music Online 解耦：不连接任何服务也能完成扫描、分类、审核和歌单导出；
 Music Online 实例只是一个**可选**的同步目标，绝不是分类真值。
 
@@ -118,3 +120,7 @@ make build      # 编译到 bin/（可用 VERSION=x.y.z 注入版本号）
 ├── config-example.yaml
 └── Makefile
 ```
+
+## 许可证
+
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) © 2026 Kangyang Ji，SPDX 标识符为 `LicenseRef-MITNC-1.0`。该许可证基于 MIT，属于 source-available，并非 OSI 定义的开源许可证。
