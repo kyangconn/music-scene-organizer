@@ -5,7 +5,7 @@ Real tags are dirty. This library alone produced values such as
 next to ``Drum & Bass``, ``Touhou`` (an origin, not a genre), and ``1-4 Wochen``
 (a release cycle). Normalisation is therefore three explicit steps:
 
-1. split a value into tokens (greedy longest match against the known vocabulary,
+1. split a value into tokens (longest complete match against the known vocabulary,
    so multi-word names like ``Drum And Bass`` survive intact),
 2. map each token onto a canonical identifier,
 3. classify the canonical identifier as preset evidence, context, out of scope,
@@ -16,6 +16,8 @@ Nothing here guesses: what cannot be mapped stays unknown and is reported.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from enum import Enum
 
@@ -37,11 +39,14 @@ ALIASES: dict[str, str] = {
     "trip-hop": "downtempo",
     # trance family
     "trance": "trance",
-    "progressive trance": "trance",
-    "uplifting trance": "trance",
-    "psy trance": "trance",
-    "psytrance": "trance",
-    "vocal trance": "trance",
+    "tech trance": "tech_trance",
+    "progressive trance": "progressive_trance",
+    "vocal trance": "vocal_trance",
+    "hard trance": "hard_trance",
+    "uplifting trance": "uplifting_trance",
+    "psy trance": "psy_trance",
+    "psychedelic trance": "psy_trance",
+    "goa trance": "goa_trance",
     # house family
     "house": "house",
     "deep house": "house",
@@ -71,10 +76,9 @@ ALIASES: dict[str, str] = {
     "electro house": "electro_house",
     "complextro": "complextro",
     "techno": "techno",
-    "hardcore techno": "hardcore_techno",
-    "techcore": "techcore",
     # bass family
     "dubstep": "dubstep",
+    "dub step": "dubstep",
     "dubstep_light": "dubstep",
     "dubstep light": "dubstep",
     "brostep": "dubstep",
@@ -85,6 +89,8 @@ ALIASES: dict[str, str] = {
     "colour bass": "color_bass",
     "bass music": "bass_music",
     "melodic dubstep": "melodic_dubstep",
+    "dead step": "deadstep",
+    "death step": "deathstep",
     "heaven trap": "heaven_trap",
     "future bass": "future_bass",
     "kawaii future bass": "future_bass",
@@ -94,30 +100,40 @@ ALIASES: dict[str, str] = {
     # drum & bass family
     "drum & bass": "drum_and_bass",
     "drum and bass": "drum_and_bass",
+    "drum n bass": "drum_and_bass",
     "drum&bass": "drum_and_bass",
     "dnb": "drum_and_bass",
     "d&b": "drum_and_bass",
     "dancefloor drum and bass": "drum_and_bass",
     "drumstep": "drumstep",
     "neurofunk": "drum_and_bass",
-    "j-core": "j_core",
-    "jcore": "j_core",
-    "breakcore": "breakcore",
     "breakbeat": "breakbeat",
     "breaks": "breaks",
     "big beat": "big_beat",
     "glitch hop": "glitch_hop",
     # hard family
-    "hardstyle": "hardstyle",
-    "rawstyle": "hardstyle",
+    "hard style": "hardstyle",
+    "raw style": "hardstyle",
+    "raw hardstyle": "hardstyle",
+    "euphoric hardstyle": "hardstyle",
+    "night core": "nightcore",
+    "hard core": "hardcore",
+    "hardcore techno": "hardcore_techno",
     "happy hardcore": "happy_hardcore",
-    "hardcore": "happy_hardcore",
-    "frenchcore": "frenchcore",
-    "pumpcore": "pumpcore",
-    "speedcore": "speedcore",
-    "8-bit": "chiptune",
-    "8bit": "chiptune",
-    "chiptune": "chiptune",
+    "j core": "j_core",
+    "tech core": "techcore",
+    "dub core": "dubcore",
+    "art core": "artcore",
+    "hao core": "haocore",
+    "gabber": "gabber",
+    "gabba": "gabber",
+    "french core": "frenchcore",
+    "pump core": "pumpcore",
+    "speed core": "speedcore",
+    "break core": "breakcore",
+    # Instrumentation can span all four scenes. Retain the id for analysis.
+    "8 bit": "chiptune",
+    "chip tune": "chiptune",
     # outside the four scenes
     "classical": "classical",
     "orchestral": "classical",
@@ -153,6 +169,13 @@ ALIASES: dict[str, str] = {
     "angel beats": "anime",
     "clannad": "anime",
 }
+
+# Only generate variants of known whole names, such as "psy-trance",
+# "psy_trance" and "psytrance". A "style" or "core" suffix alone never votes.
+for _name, _identifier in tuple(ALIASES.items()):
+    if " " in _name and _name.replace(" ", "").isalnum():
+        for _joiner in ("-", "_", ""):
+            ALIASES.setdefault(_name.replace(" ", _joiner), _identifier)
 
 #: Values that carry no usable information. They are recognised so the report
 #: can say "noise" rather than "unknown", but they never influence a decision.
@@ -200,7 +223,9 @@ OUT_OF_SCOPE_IDS: frozenset[str] = frozenset(
 )
 
 # Longest first, so "japanese progressive house" wins over "house".
-_VOCABULARY: tuple[str, ...] = tuple(sorted(ALIASES, key=len, reverse=True))
+_VOCABULARY: dict[str, list[str]] = {}
+for _token in sorted(ALIASES, key=len, reverse=True):
+    _VOCABULARY.setdefault(_token[0], []).append(_token)
 
 
 class Kind(Enum):
@@ -222,9 +247,14 @@ class Normalized:
     ids: tuple[str, ...]
 
 
+def _spelling(value: str) -> str:
+    text = " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+    return re.sub(r"(?<=[a-z0-9])\s*[-‐‑‒–—]\s*(?=[a-z])", "-", text)
+
+
 def canonical(token: str) -> str | None:
     """Map one already-split token onto a canonical id."""
-    return ALIASES.get(token.strip().lower())
+    return ALIASES.get(_spelling(token))
 
 
 def split_compound(value: str) -> list[str]:
@@ -236,34 +266,43 @@ def split_compound(value: str) -> list[str]:
     intact, and passes through anything it cannot match so the caller can report
     it as unknown rather than dropping it silently.
     """
-    text = value.strip().lower()
-    if not text:
-        return []
-
     tokens: list[str] = []
+    for field in re.split(r"[/;\\|,+、]+", _spelling(value)):
+        text = field.strip()
+        if text:
+            tokens.extend(_split_field(text))
+    return tokens
+
+
+def _split_field(text: str) -> list[str]:
+    """Split a packed tag only if every part is recognized.
+
+    Work backwards so a longer prefix such as "electronica" cannot consume
+    the start of "Ambient" in "ElectronicAmbient". Requiring a complete parse
+    also keeps "post-hardcore" and "warehouse" out of the electronic presets.
+    """
+    if text in ALIASES:
+        return [text]
+    matches: dict[int, tuple[str, int]] = {}
+    for start in reversed(range(len(text))):
+        for token in _VOCABULARY.get(text[start], ()):
+            if not text.startswith(token, start):
+                continue
+            end = start + len(token)
+            while end < len(text) and text[end] in " &-_":
+                end += 1
+            if end == len(text) or end in matches:
+                matches[start] = (token, end)
+                break
+    if 0 not in matches:
+        return [text]
+
+    result = []
     index = 0
     while index < len(text):
-        if text[index] in " \t_-/;\\|,+&":
-            index += 1
-            continue
-
-        match = next((token for token in _VOCABULARY if text.startswith(token, index)), None)
-        if match is not None:
-            tokens.append(match)
-            index += len(match)
-            continue
-
-        # Consume the unknown run up to the next position where a known token
-        # starts, so trailing garbage does not swallow the rest of the value.
-        end = index + 1
-        while end < len(text) and not any(text.startswith(token, end) for token in _VOCABULARY):
-            end += 1
-        leftover = text[index:end].strip(" \t_-/;\\|,+&")
-        if leftover:
-            tokens.append(leftover)
-        index = end
-
-    return tokens
+        token, index = matches[index]
+        result.append(token)
+    return result
 
 
 def normalize(values: list[str]) -> list[Normalized]:
@@ -273,7 +312,7 @@ def normalize(values: list[str]) -> list[Normalized]:
     the same canonical id; the first raw spelling seen is kept for the report.
     """
     results: list[Normalized] = []
-    seen: dict[str, int] = {}
+    seen: set[str] = set()
 
     for value in values:
         raw = value.strip()
@@ -283,32 +322,27 @@ def normalize(values: list[str]) -> list[Normalized]:
             results.append(Normalized(raw=raw, kind=Kind.NOISE, ids=()))
             continue
 
-        ids: list[str] = []
+        # A single value can mix origin and genre (e.g. "OST/Dubstep").
+        # Keep each kind separate so context cannot mask a valid scene vote.
+        grouped: dict[Kind, list[str]] = {}
         for token in split_compound(raw):
             identifier = canonical(token)
-            if identifier is not None and identifier not in ids:
-                ids.append(identifier)
-
-        if not ids:
-            results.append(Normalized(raw=raw, kind=Kind.UNKNOWN, ids=()))
-            continue
-
-        kind = _kind_of(ids)
-        kept: list[str] = []
-        for identifier in ids:
-            if identifier in seen:
+            if identifier is None:
+                grouped.setdefault(Kind.UNKNOWN, [])
+            elif identifier in seen:
                 continue
-            seen[identifier] = len(results)
-            kept.append(identifier)
-        if kept:
-            results.append(Normalized(raw=raw, kind=kind, ids=tuple(kept)))
+            else:
+                seen.add(identifier)
+                grouped.setdefault(_kind_of(identifier), []).append(identifier)
+        for kind, ids in grouped.items():
+            results.append(Normalized(raw=raw, kind=kind, ids=tuple(ids)))
 
     return results
 
 
-def _kind_of(ids: list[str]) -> Kind:
-    if any(identifier in CONTEXT_IDS for identifier in ids):
+def _kind_of(identifier: str) -> Kind:
+    if identifier in CONTEXT_IDS:
         return Kind.CONTEXT
-    if all(identifier in OUT_OF_SCOPE_IDS for identifier in ids):
+    if identifier in OUT_OF_SCOPE_IDS:
         return Kind.OUT_OF_SCOPE
     return Kind.EVIDENCE

@@ -8,13 +8,23 @@ as stored; interpretation happens in :mod:`mso_analyzer.genres`.
 
 from __future__ import annotations
 
+import math
+import os
 import re
-from dataclasses import dataclass, field
+import stat
+from dataclasses import dataclass
 from pathlib import Path
 
 from mutagen import File as MutagenFile
+from mutagen.id3 import ID3
+from mutagen.mp4 import MP4
 
-AUDIO_SUFFIXES = frozenset({".flac", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".aiff", ".aif", ".wma", ".ape", ".wv"})
+from .wrapped import payload_offset
+
+AUDIO_SUFFIXES = frozenset({
+    ".aac", ".aif", ".aiff", ".ape", ".dsf", ".flac", ".m4a", ".mp3",
+    ".oga", ".ogg", ".opus", ".wav", ".wma", ".wv",
+})
 
 _NUMERIC_CODE = re.compile(r"^\(?\d{1,3}\)?$")
 
@@ -32,6 +42,8 @@ class Track:
     year: int | None = None
     track_number: int | None = None
     readable: bool = True
+    duration: float = 0.0
+    error: str = ""
 
     @property
     def display_artist(self) -> str:
@@ -50,38 +62,74 @@ def is_audio(path: Path) -> bool:
     return path.suffix.lower() in AUDIO_SUFFIXES
 
 
-def read(path: Path) -> Track:
-    """Read one file. A file that cannot be parsed stays in the result with
-    ``readable=False`` so it is reported rather than silently dropped."""
+class _Payload:
+    """Read-only view with absolute MP4 seeks relative to the ftyp box."""
+
+    def __init__(self, stream, start: int):
+        self.stream = stream
+        self.start = start
+        self.seek(0)
+
+    def read(self, size=-1):
+        return self.stream.read(size)
+
+    def seek(self, offset, whence=0):
+        if whence == 0:
+            offset += self.start
+        return self.stream.seek(offset, whence) - self.start
+
+    def tell(self):
+        return self.stream.tell() - self.start
+
+
+def _metadata(path: Path):
     try:
         handle = MutagenFile(str(path))
+        if handle is None:
+            raise ValueError("Unrecognized audio format")
+        return handle.tags, getattr(handle, "info", None)
     except Exception:
-        return Track(path=path, readable=False)
+        # A mislabeled MP3 may actually contain an entire M4A after its ID3 tag.
+        offset = payload_offset(path)
+        if not offset:
+            raise
+        with path.open("rb") as stream:
+            info = MP4(_Payload(stream, offset)).info
+        return ID3(path), info
 
-    if handle is None or handle.tags is None:
-        return Track(path=path, readable=False)
 
-    tags = handle.tags
-    album_artist = _first(tags, "albumartist", "album artist", "TPE2", "aART")
-    track_number, _ = _parse_pair(_first(tags, "tracknumber", "track", "TRCK", "trkn"))
+def read(path: Path) -> Track:
+    """Read one file. Valid audio without tags can still be reviewed by ear."""
+    try:
+        tags, info = _metadata(path)
+        duration = float(getattr(info, "length", 0) or 0)
+        if not math.isfinite(duration) or duration < 0:
+            duration = 0.0
+        if tags is None:
+            return Track(path=path, duration=duration)
 
-    return Track(
-        path=path,
-        title=_first(tags, "title", "TIT2", "©nam"),
-        artist=_first(tags, "artist", "TPE1", "©ART"),
-        album=_first(tags, "album", "TALB", "©alb"),
-        album_artist=album_artist,
-        genres=tuple(genre_values(tags)),
-        year=_parse_year(_first(tags, "date", "year", "TDRC", "TYER", "©day")),
-        track_number=track_number,
-    )
+        number = _first(tags, "tracknumber", "track", "TRCK", "trkn", "WM/TrackNumber")
+        return Track(
+            path=path,
+            title=_first(tags, "title", "TIT2", "©nam", "Title"),
+            artist=_first(tags, "artist", "TXXX:DISPLAY ARTIST", "TPE1", "©ART", "Author"),
+            album=_first(tags, "album", "TALB", "©alb", "WM/AlbumTitle"),
+            album_artist=_first(tags, "albumartist", "album artist", "TPE2", "aART", "WM/AlbumArtist"),
+            genres=tuple(genre_values(tags)),
+            year=_parse_year(_first(tags, "date", "year", "TDRC", "TYER", "©day", "WM/Year")),
+            track_number=_parse_pair(number)[0],
+            duration=duration,
+        )
+    except Exception as error:
+        # Container-specific parsing can fail when accessing individual frames.
+        return Track(path=path, readable=False, error=f"{type(error).__name__}: {error}")
 
 
 def genre_values(tags: object) -> list[str]:
     """Collect every genre value, across formats and repeated frames."""
     values: list[str] = []
 
-    for key in ("genre", "GENRE", "Genre", "©gen", "gnre"):
+    for key in ("genre", "GENRE", "Genre", "©gen", "gnre", "WM/Genre"):
         found = _get(tags, key)
         if found is None:
             continue
@@ -102,18 +150,41 @@ def genre_values(tags: object) -> list[str]:
 
     cleaned: list[str] = []
     for value in values:
-        value = value.strip()
-        # Bare numeric ID3v1 codes carry no name and must not become a genre.
-        if not value or _NUMERIC_CODE.match(value):
-            continue
-        if value not in cleaned:
-            cleaned.append(value)
+        # APEv2 stores multi-value text as NUL-separated strings.
+        for part in value.split("\0"):
+            part = part.strip()
+            if part and not _NUMERIC_CODE.match(part) and part not in cleaned:
+                cleaned.append(part)
     return cleaned
 
 
+def _is_link(info: os.stat_result) -> bool:
+    # Junctions can escape a library on Windows without being symbolic links.
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
 def scan(root: Path) -> list[Path]:
-    """List audio files below a root, sorted for reproducible runs."""
-    return sorted(path for path in root.rglob("*") if path.is_file() and is_audio(path))
+    """Discover regular files without traversing links or swallowing I/O errors."""
+    info = root.lstat()
+    if _is_link(info) or not stat.S_ISDIR(info.st_mode):
+        raise NotADirectoryError(f"Expected a directory, not a link or file: {root}")
+
+    found: list[Path] = []
+    directories = [root]
+    while directories:
+        with os.scandir(directories.pop()) as children:
+            for child in children:
+                info = child.stat(follow_symlinks=False)
+                if _is_link(info):
+                    continue
+                path = Path(child.path)
+                if stat.S_ISDIR(info.st_mode):
+                    directories.append(path)
+                elif stat.S_ISREG(info.st_mode) and is_audio(path):
+                    found.append(path)
+    return sorted(found, key=lambda path: (str(path).casefold(), str(path)))
 
 
 def _get(tags: object, key: str) -> object | None:
@@ -128,10 +199,11 @@ def _first(tags: object, *keys: str) -> str:
         found = _get(tags, key)
         if not found:
             continue
-        value = found[0] if isinstance(found, list) else found
-        text = str(value).strip()
-        if text:
-            return text
+        values = getattr(found, "text", found)
+        for value in values if isinstance(values, list) else [values]:
+            text = str(value).split("\0", 1)[0].strip()
+            if text:
+                return text
     return ""
 
 

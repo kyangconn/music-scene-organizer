@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src file:; base-uri 'none'; form-action 'none'">
+<title>曲库报告 · 音乐场景整理器</title>
+<style>
+:root {
+  --paper:#f7f6f0; --ink:#193933; --muted:#60726b; --line:#dedfd6; --accent:#126357;
+  --white:#fffefa; --soft:#edefe8; --tone:#53665e; --tint:#e8eee9;
+  font:15px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body,h1,h2,p { margin:0 }
+body { width:min(1360px,94%); margin:auto; padding-bottom:36px }
+button,input { font:inherit; color:inherit }
+button,summary { cursor:pointer; border:none; background:none; padding:0 }
+button:disabled { cursor:default; opacity:.44 }
+:focus-visible { outline:3px solid #309987; outline-offset:3px }
+a { color:var(--accent); text-underline-offset:.22em }
+svg { display:block; flex:none }
+small { color:var(--muted); font-size:13px }
+.flex { display:flex; align-items:center; gap:12px }
+.trim { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+header { min-height:80px; border-bottom:1px solid var(--line) }
+header strong { white-space:nowrap; font-size:17px; letter-spacing:.03em }
+#root { padding-left:18px; border-left:1px solid var(--line); margin-left:6px }
+#links { position:relative; margin-left:auto; flex:none; z-index:2 }
+summary { background:var(--ink); color:white; border-radius:10px; font-weight:600; font-size:14px; padding:10px 16px; list-style:none }
+summary::-webkit-details-marker { display:none }
+summary:hover { background:var(--accent) }
+#playlists { position:absolute; right:0; top:calc(100% + 6px); width:255px; padding:8px; background:var(--white);
+  border:1px solid var(--line); border-radius:14px; box-shadow:0 10px 28px #16322a1c; max-height:70vh; overflow:auto }
+#playlists a { display:flex; justify-content:space-between; gap:8px; padding:9px 10px; border-radius:8px; font-size:14px; text-decoration:none; overflow-wrap:anywhere }
+#playlists a:hover { background:var(--soft) }
+#playlists small { font-size:12px }
+h1 { font-size:28px; letter-spacing:.015em; line-height:1.3 }
+.intro { margin:26px 0 18px; align-items:baseline; flex-wrap:wrap; gap:6px 16px }
+#total { font-size:14px }
+[data-scene="calm_flow"] { --tone:#145f50; --tint:#d6ebdf }
+[data-scene="kinetic_pulse"] { --tone:#9d401f; --tint:#fbe0c9 }
+[data-scene="cosmic_drift"] { --tone:#594589; --tint:#e9e3f7 }
+[data-scene="bass_impact"] { --tone:#244d83; --tint:#d9e7f4 }
+#scenes { display:grid; grid-template-columns:repeat(4,1fr); gap:16px }
+.scene { position:relative; isolation:isolate; overflow:hidden; border-radius:18px; background:var(--tint); color:var(--tone);
+  text-align:left; padding:19px 22px; transition:transform .16s }
+.scene:hover { transform:translateY(-2px) }
+.scene[aria-pressed=true] { outline:2px solid var(--tone); outline-offset:2px }
+.scene strong { font-size:17px; letter-spacing:.05em }
+.scene b { display:block; font-size:36px; letter-spacing:-.035em; font-weight:600; line-height:1.1; margin-top:18px }
+.scene b::after { content:"首"; font-size:13px; font-weight:500; margin-left:7px }
+.scene svg { position:absolute; right:0; bottom:0; width:55%; max-height:100%; fill:none; stroke:currentColor; stroke-width:1.5; z-index:-1 }
+#tools { justify-content:space-between; flex-wrap:wrap; margin:30px 0 16px; scroll-margin-top:16px }
+#tabs { display:flex; align-items:center; flex-wrap:wrap; gap:4px }
+#tabs button { color:var(--muted); border-radius:8px; padding:8px 10px; font-size:14px; white-space:nowrap }
+#tabs button:hover { background:var(--soft) }
+#tabs button[aria-pressed=true] { background:var(--ink); color:white; font-weight:600 }
+#tabs span { margin-left:8px; font-size:13px; opacity:.85 }
+.search { border:1px solid #cfd5cd; border-radius:10px; padding:0 12px; background:var(--white); gap:8px; width:310px }
+.search:focus-within { border-color:var(--accent); box-shadow:0 0 0 2px #12635724 }
+input { border:none; background:none; min-width:0; width:100%; padding:9px 0; font-size:14px }
+input:focus-visible { outline:none }
+#status { margin:0 0 14px; color:var(--muted); font-size:14px; justify-content:space-between }
+#hint { margin-left:14px }
+#clear { color:var(--accent); font-weight:600; flex:none }
+#samplerPlay { margin-left:12px; padding:6px 12px; border-radius:8px; color:white; background:var(--accent); font-weight:600 }
+#samplerPlay:hover { background:var(--ink) }
+main { display:grid; grid-template-columns:minmax(0,1.85fr) minmax(320px,1fr); align-items:start; gap:22px }
+.panel { background:var(--white); border:1px solid var(--line); border-radius:18px; min-width:0 }
+.list-head,.row { display:grid; grid-template-columns:42px minmax(0,1fr) 132px 58px; align-items:center; column-gap:10px; padding:0 20px }
+.list-head { color:var(--muted); font-size:13px; height:45px; font-weight:500 }
+.list-head :last-child,.length { text-align:right }
+.row { border-top:1px solid #e9ebe4; min-height:68px }
+.row:hover { background:#f6f7f1 }
+.row.active { background:#eaf3ed; box-shadow:inset 3px 0 var(--accent) }
+.play { display:grid; place-items:center; border-radius:50%; width:33px; height:33px; color:var(--accent); background:var(--white); border:1px solid #d2ded4 }
+.play:hover:not(:disabled),.play.playing { color:white; background:var(--accent); border-color:var(--accent) }
+.info { min-width:0; text-align:left; padding:9px 0 }
+.info span { font-weight:600; margin-bottom:2px }
+.length { font-size:13px; color:var(--muted) }
+.badge { display:inline-block; background:var(--tint); color:var(--tone); font-size:13px; padding:4px 9px; border-radius:7px; font-weight:600; flex:none }
+.flag { color:#8c5515; font-size:12px }
+.flag.error { color:#a13c27 }
+.tag { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+#empty { margin:0 16px; padding:55px 16px; text-align:center; border-top:1px solid var(--line); color:var(--muted) }
+nav { border-top:1px solid var(--line); padding:14px 20px; justify-content:space-between; flex-wrap:wrap }
+nav button { border-radius:7px; border:1px solid var(--line); padding:5px 10px; font-size:13px }
+nav button:hover:not(:disabled) { background:var(--soft) }
+aside { position:sticky; top:16px; padding:22px 24px; overflow-wrap:anywhere; scroll-margin-top:8px;
+  max-height:calc(100vh - 32px); overflow:auto }
+aside .tag { margin-bottom:12px }
+h2 { font-size:21px; line-height:1.35; margin-bottom:4px }
+#artist,#genres { color:var(--muted); font-size:14px }
+#genres { font-size:13px; margin-top:4px }
+audio { width:100%; margin-top:14px; height:42px; display:block }
+audio::-webkit-media-controls-panel { background:#edf1eb }
+#unsupported,#error { background:#fff0df; color:#893e16; border-radius:8px; font-size:13px; padding:9px 12px; margin-top:12px; white-space:pre-wrap }
+#reason { font-size:14px; line-height:1.75; margin:16px 0 4px }
+#sections,#scores,#metrics { border-top:1px solid var(--line); margin-top:15px; padding-top:13px; font-size:14px }
+.heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 8px }
+.heading small { font-size:12px }
+.strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(52px,1fr)); gap:4px;
+  list-style:none; padding:0; margin:9px 0 0; font-size:12px; text-align:center }
+.strip.compact { grid-template-columns:repeat(auto-fit,minmax(28px,1fr)) }
+.strip li { background:var(--tint); color:var(--tone); border-top:3px solid var(--tone);
+  border-radius:4px; padding:3px 0 4px; font-weight:600 }
+.meter { display:grid; grid-template-columns:6.4em minmax(0,1fr) 40px; align-items:center; gap:10px; font-size:13px; margin-top:9px; color:var(--tone) }
+.meter i { background:var(--soft); border-radius:6px; height:7px; overflow:hidden }
+.meter i::before { content:""; display:block; background:var(--tone); width:var(--size); height:100%; border-radius:inherit }
+.meter span:last-child { text-align:right }
+#scores > small { font-size:12px; display:block; margin-top:12px }
+#metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:8px }
+#metrics b { display:block; font-size:17px; font-weight:600 }
+#path { display:block; margin-top:16px; color:var(--muted); font-size:12px }
+footer { padding-top:20px; color:var(--muted); font-size:12px; overflow-wrap:anywhere }
+@media (max-width:1210px) {
+  .scene { padding:15px }
+  .scene b { font-size:29px }
+  .scene svg { width:48% }
+  .search { flex:1 1 280px }
+}
+@media (max-width:1050px) {
+  .row,.list-head { grid-template-columns:34px minmax(0,1fr) 112px 45px; padding:0 12px; column-gap:7px }
+  aside { padding:18px }
+  main,#scenes { gap:12px }
+}
+@media (max-width:840px) {
+  header { min-height:65px }
+  #root { display:none }
+  #scenes { grid-template-columns:repeat(2,1fr) }
+  .scene svg { width:55% }
+  .search { flex-basis:100% }
+  main { display:flex; flex-direction:column }
+  .panel { width:100% }
+  aside { position:static; order:-1; max-height:none }
+  #tools { margin:20px 0 12px }
+  #hint { display:block; margin:3px 0 0 }
+}
+@media (max-width:550px) {
+  body { width:92% }
+  header strong { font-size:15px }
+  summary { padding:8px 10px; gap:6px!important }
+  .intro { margin:20px 0 16px }
+  h1 { font-size:23px }
+  .scene { padding:13px; border-radius:12px }
+  .scene strong { font-size:14px }
+  .scene b { font-size:24px; margin-top:12px }
+  .scene svg { width:45% }
+  .scene b::after { display:none }
+  #tabs { display:grid; grid-template-columns:repeat(4,1fr); width:100%; gap:3px }
+  #tabs button { font-size:13px; padding:6px 2px }
+  #tabs span { display:block; font-size:12px; margin:0 }
+  .row,.list-head { grid-template-columns:33px minmax(0,1fr) 88px }
+  .row .length,.list-head :last-child { display:none }
+  .badge { font-size:12px; padding:3px 6px }
+  .row .tag { gap:0 }
+  nav { padding:12px }
+}
+</style>
+</head>
+<body>
+<header class="flex">
+  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+    <rect width="34" height="34" rx="10" fill="#155d51"/>
+    <path d="M7 15v5m5-9v13m5-17v20m5-14v8m5-6v4" fill="none" stroke="#f5efd9" stroke-width="2.7" stroke-linecap="round"/>
+  </svg>
+  <strong>音乐场景整理器</strong>
+  <small id="root" class="trim"></small>
+  <details id="links" hidden>
+    <summary class="flex">歌单文件<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m2 5 5 5 5-5"/></svg></summary>
+    <div id="playlists"></div>
+  </details>
+</header>
+<section class="intro flex"><h1>场景分布</h1><small id="total"></small></section>
+<section id="scenes" aria-label="按场景筛选">
+  <button class="scene" data-scene="calm_flow">
+    <svg viewBox="0 0 165 118" aria-hidden="true">
+      <circle cx="103" cy="43" r="25" fill="currentColor" opacity=".19" stroke="none"/>
+      <path d="M0 110Q36 47 70 70T165 50M0 117Q36 54 70 77T165 57M0 124Q36 61 70 84T165 64M0 131Q36 68 70 91T165 71M0 138Q36 75 70 98T165 78M0 145Q36 82 70 105T165 85M0 152Q36 89 70 112T165 92M0 159Q36 96 70 119T165 99"/>
+      <path d="M34 43q5-3 10 1 3-7 8-7m7-11q4-2 7 1 2-5 6-5" stroke-width="2"/>
+    </svg>
+  </button>
+  <button class="scene" data-scene="kinetic_pulse">
+    <svg viewBox="0 0 165 118" aria-hidden="true">
+      <path d="M13 97 66 30 83 64 119 7 180 83 180 132 22 132Z" stroke="none" fill="currentColor" opacity=".13"/>
+      <path d="M3 112 66 30 83 64 119 7 180 83M3 122 66 40 83 74 119 17 180 93M3 132 66 50 83 84 119 27 180 103M3 142 66 60 83 94 119 37 180 113M3 152 66 70 83 104 119 47 180 123M3 162 66 80 83 114 119 57 180 133M3 172 66 90 83 124 119 67 180 143M3 182 66 100 83 134 119 77 180 153"/>
+      <circle cx="32" cy="44" r="6" fill="currentColor"/>
+    </svg>
+  </button>
+  <button class="scene" data-scene="cosmic_drift">
+    <svg viewBox="0 0 165 118" aria-hidden="true">
+      <circle cx="92" cy="67" r="36" fill="currentColor" fill-opacity=".13"/>
+      <g transform="rotate(-26 92 67)">
+        <ellipse cx="92" cy="67" rx="73" ry="13"/><ellipse cx="92" cy="67" rx="84" ry="20"/>
+        <path d="M58 55h68M61 49h62M65 43h54M73 37h38M61 85h62M65 91h54M73 97h38"/>
+      </g>
+      <path d="M36 21v17m-8-8h16M142 81v12m-6-6h12" stroke-width="2"/>
+      <circle cx="111" cy="12" r="2" fill="currentColor"/>
+    </svg>
+  </button>
+  <button class="scene" data-scene="bass_impact">
+    <svg viewBox="0 0 165 118" aria-hidden="true">
+      <g transform="translate(100 82)">
+        <circle r="68"/><circle r="60"/><circle r="52"/><circle r="44"/>
+        <circle r="36" fill="currentColor" fill-opacity=".14"/><circle r="28"/><circle r="20"/>
+        <circle r="12" fill="currentColor"/>
+      </g>
+      <path d="m19 43 19 8m-7-26 16 14M56 11l7 15" stroke-width="2.5"/>
+    </svg>
+  </button>
+</section>
+<section class="flex" id="tools" aria-label="筛选曲目">
+  <div id="tabs" aria-label="按分类状态筛选"></div>
+  <label class="flex search">
+    <svg viewBox="0 0 22 22" width="18" height="18" stroke="#61786d" fill="none" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="6.4"/><path d="m14 14 6 6"/></svg>
+    <input id="search" type="search" placeholder="搜索曲名、艺术家、专辑或流派" aria-label="搜索曲目">
+  </label>
+</section>
+<div id="status" class="flex">
+  <div><span role="status" id="matches"></span><button id="samplerPlay" hidden></button><small id="hint" hidden></small></div>
+  <button id="clear" hidden>清空筛选</button>
+</div>
+<main>
+  <section class="panel" aria-label="曲目列表">
+    <div class="list-head"><span>试听</span><span>曲名 / 艺术家</span><span>归属场景</span><span>时长</span></div>
+    <div id="list"></div>
+    <p id="empty" hidden>没有匹配的曲目</p>
+    <nav aria-label="分页" hidden>
+      <small id="range"></small>
+      <div class="flex"><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div>
+    </nav>
+  </section>
+  <aside class="panel" aria-label="曲目详情" hidden>
+    <div id="sceneTag" class="tag"></div>
+    <h2 id="title"></h2><p id="artist"></p><p id="genres"></p>
+    <audio controls preload="none" aria-label="本地试听"></audio>
+    <div id="unsupported" role="status" hidden>当前设备无法试听。请确认在原曲库所在的电脑上打开报告，或使用支持此格式的播放器。</div>
+    <p id="reason"></p><p id="error" hidden></p>
+    <section id="sections"></section><section id="scores"></section><section id="metrics"></section>
+    <span id="path"></span>
+  </aside>
+</main>
+<footer></footer>
+<noscript>请在浏览器中启用 JavaScript 以查看本地曲库报告。</noscript>
+<script type="application/json" id="data">{{LIBRARY}}</script>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const {root, engine, tracks, scenes, playlists} = JSON.parse($("#data").textContent);
+const audio = $("audio");
+const size = 20;
+let page = 0, scene = "", mode = location.hash === "#sampler" ? "sampler" : "all", selected = null;
+let sampler = [], continuous = false, previewEnd = null;
+const shortNames = {calm_flow:"平静", kinetic_pulse:"跃动", cosmic_drift:"漫游", bass_impact:"震撼"};
+const filters = {
+  all:       ["全部", () => true],
+  sampler:   ["精选试听", t => Number.isInteger(t.sampler_rank), "每首约 20 秒，切换筛选即停止。点单曲可听完整版。"],
+  side_paths:["未定风格", t => t.side_path, "这些曲目也保留在各自的场景中。"],
+  assigned:  ["已归类", t => Boolean(t.scene)],
+  uncertain: ["存疑", t => t.weak, "已自动归类，前两名得分越接近的曲目越靠前。"],
+  mixed:     ["段落变化", t => t.mixed, "不同片段偏向不同场景，整首歌按综合得分归类。"],
+  errors:    ["有异常", t => Boolean(t.error)]
+};
+if (tracks.some(t => t.previous)) {
+  filters.changed = ["归属变化", t => t.previous && t.previous !== t.scene, "与第二版对照，点击曲目可查看原场景。"];
+}
+
+function add(parent, tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  parent.append(node);
+  return node;
+}
+function count(n) { return n.toLocaleString("zh-CN"); }
+function time(seconds) {
+  if (!seconds) return "—";
+  const s = Math.round(seconds);
+  return Math.floor(s/60) + ":" + String(s%60).padStart(2, "0");
+}
+
+$("#root").textContent = $("#root").title = root;
+const minutes = Math.round(tracks.reduce((sum,t) => sum + t.duration, 0) / 60);
+$("#total").textContent = "共 " + count(tracks.length) + " 首" + (minutes ?
+  "  ·  " + (minutes >= 60 ? Math.floor(minutes/60) + " 小时 " : "") + minutes%60 + " 分钟" : "");
+$("footer").textContent = "本地曲库报告　/　" + engine + "　/　" + root;
+
+for (const file of playlists) {
+  const link = add($("#playlists"), "a", file.label);
+  link.href = file.uri;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  add(link, "small", file.format);
+}
+$("#links").hidden = !playlists.length;
+document.addEventListener("click", event => {
+  if (!$("#links").contains(event.target)) $("#links").open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") $("#links").open = false;
+});
+const catalogue = tracks.map(t => [t.title, t.artist, t.album, t.path, ...t.genres].join("\n").toLowerCase());
+for (const card of document.querySelectorAll(".scene")) {
+  const key = card.dataset.scene;
+  add(card, "strong", scenes[key]);
+  add(card, "b", count(tracks.filter(t => t.scene === key).length));
+  card.onclick = () => {
+    scene = scene === key ? "" : key;
+    mode = "all";
+    render(0);
+  };
+}
+for (const [key, [label, test]] of Object.entries(filters)) {
+  const button = add($("#tabs"), "button", label);
+  button.dataset.status = key;
+  add(button, "span", count(tracks.filter(test).length));
+  button.onclick = () => { mode = key; scene = ""; render(0); };
+}
+
+function badge(box, track) {
+  box.replaceChildren();
+  const label = scenes[track.scene] || "未归类";
+  add(box, "span", label, "badge").dataset.scene = track.scene || "";
+  if (track.error) add(box, "span", "异常", "flag error");
+  else if (track.weak) add(box, "span", "存疑", "flag");
+  if (box.id === "sceneTag") {
+    if (track.side_path) add(box, "span", "未定风格", "flag");
+    if (track.sampler_rank) add(box, "small", "精选试听 · " + track.sampler_rank);
+    if (track.previous && track.previous !== track.scene) add(box, "small", "原先归入 " + scenes[track.previous]);
+  }
+}
+function explain(t) {
+  const sections = $("#sections");
+  sections.replaceChildren();
+  sections.hidden = !t.sections.length;
+  if (!sections.hidden) {
+    const heading = add(sections, "div", "", "heading");
+    add(heading, "strong", "片段倾向");
+    add(heading, "small", "按时间顺序 · " + t.sections.length + " 段" + (t.refined ? " · 含补充采样" : ""));
+    const compact = t.sections.length > 4;
+    const strip = add(sections, "ol", "", compact ? "strip compact" : "strip");
+    t.sections.forEach((key, i) => {
+      const item = add(strip, "li", shortNames[key]);
+      item.dataset.scene = key;
+      item.title = "第 " + (i + 1) + " 段 · " + scenes[key];
+      item.setAttribute("aria-label", item.title);
+    });
+  }
+  const scores = $("#scores"), metrics = $("#metrics");
+  scores.replaceChildren();
+  scores.hidden = !Object.keys(t.scores).length;
+  if (!scores.hidden) {
+    const heading = add(scores, "div", "", "heading");
+    add(heading, "strong", "场景得分");
+    if (t.margin !== null) {
+      const gap = t.margin > 0 && t.margin < 0.001 ? "< 0.001" : t.margin.toFixed(3);
+      add(heading, "small", "前两名分差 " + gap);
+    }
+    const scale = Math.max(1, ...Object.values(t.scores));
+    for (const [key, label] of Object.entries(scenes)) {
+      const value = t.scores[key];
+      if (value === undefined) continue;
+      const meter = add(scores, "div", "", "meter");
+      meter.dataset.scene = key;
+      add(meter, key === t.scene ? "strong" : "span", label);
+      add(meter, "i").style.setProperty("--size", (value / scale * 100) + "%");
+      add(meter, "span", value.toFixed(3));
+    }
+    add(scores, "small", "分数表示相对匹配程度，不能当作分类正确率。");
+  }
+  metrics.replaceChildren();
+  metrics.hidden = !Object.keys(t.metrics).length;
+  const labels = {drive:"节奏感", bass:"低频冲击", brightness:"明亮度", motion:"变化幅度"};
+  for (const [key, value] of Object.entries(t.metrics)) {
+    const cell = add(metrics, "div");
+    add(cell, "small", labels[key]);
+    add(cell, "b", value.toFixed(2));
+  }
+}
+function refreshRows() {
+  $("#samplerPlay").textContent = !continuous ? "▶ 速听精选" : audio.paused ? "▶ 继续速听" : "Ⅱ 暂停速听";
+  for (const row of $("#list").children) {
+    const active = row.track === selected;
+    const playing = active && !audio.paused;
+    row.classList.toggle("active", active);
+    row.querySelector(".info").setAttribute("aria-pressed", active);
+    const play = row.querySelector(".play");
+    play.classList.toggle("playing", playing);
+    play.textContent = playing ? "Ⅱ" : "▶";
+    play.setAttribute("aria-label", (playing ? "暂停 " : "试听 ") + row.track.title);
+  }
+}
+function select(track) {
+  if (selected !== track) {
+    continuous = false;
+    selected = track;
+    audio.pause();
+    $("#unsupported").hidden = true;
+    audio.removeAttribute("src");
+    if (track && track.uri) audio.src = track.uri;
+    audio.load();
+    $("aside").hidden = !track;
+    if (track) {
+      $("aside").scrollTop = 0;
+      badge($("#sceneTag"), track);
+      $("#title").textContent = track.title;
+      $("#artist").textContent = [track.artist, track.album].filter(Boolean).join(" · ");
+      $("#genres").textContent = track.genres.join(" / ");
+      audio.hidden = !track.uri;
+      $("#reason").textContent = track.reason;
+      $("#error").hidden = !track.error;
+      $("#error").textContent = track.error;
+      $("#path").textContent = track.path;
+      explain(track);
+    }
+  }
+  refreshRows();
+}
+audio.onplay = audio.onpause = refreshRows;
+function unsupported() {
+  continuous = false;
+  if (selected && selected.uri) $("#unsupported").hidden = false;
+  refreshRows();
+}
+audio.onerror = unsupported;
+function playTrack(t, chain) {
+  const resume = continuous && chain && t === selected;
+  select(t);
+  continuous = chain;
+  if (chain && !resume) {
+    previewEnd = t.preview_start + 20;
+    audio.currentTime = t.preview_start;
+  } else if (!chain) {
+    previewEnd = null;
+  }
+  audio.play().catch(error => {
+    if (error.name !== "AbortError" && selected === t) unsupported();
+  });
+  refreshRows();
+}
+// Only the dedicated play button starts a sequence. Filters never start audio.
+$("#samplerPlay").onclick = () => {
+  if (!sampler.length) return;
+  if (continuous && !audio.paused) audio.pause();
+  else playTrack(continuous ? selected : sampler[0], true);
+};
+function nextPreview() {
+  if (!continuous) return;
+  previewEnd = null;
+  const index = sampler.indexOf(selected);
+  if (index >= 0 && index + 1 < sampler.length) playTrack(sampler[index + 1], true);
+  else { continuous = false; audio.pause(); refreshRows(); }
+}
+audio.onended = () => { if (audio.ended) nextPreview(); };
+audio.ontimeupdate = () => {
+  if (continuous && previewEnd !== null && audio.currentTime >= previewEnd) nextPreview();
+};
+function addRow(t) {
+  const row = add($("#list"), "div", "", "row");
+  row.track = t;
+  const play = add(row, "button", "", "play");
+  play.disabled = !t.uri;
+  play.onclick = () => {
+    if (selected === t && continuous) {
+      continuous = false;
+      audio.currentTime = 0;
+      playTrack(t, false);
+    } else if (selected === t && !audio.paused) audio.pause();
+    else playTrack(t, false);
+  };
+  const info = add(row, "button", "", "info");
+  add(info, "span", t.title, "trim");
+  add(info, "small", [t.artist, t.album].filter(Boolean).join(" · ") || t.error, "trim");
+  info.title = t.path;
+  info.onclick = () => {
+    select(t);
+    if (matchMedia("(max-width:840px)").matches) $("aside").scrollIntoView();
+  };
+  badge(add(row, "div", "", "tag"), t);
+  add(row, "span", time(t.duration), "length");
+}
+function render(next) {
+  if (continuous) { continuous = false; audio.pause(); }
+  const query = $("#search").value.trim().toLowerCase();
+  const items = tracks.filter((t,i) => (!scene || t.scene === scene) &&
+    filters[mode][1](t) && catalogue[i].includes(query));
+  if (mode === "uncertain") {
+    items.sort((a,b) => (a.margin ?? Number.MAX_VALUE) - (b.margin ?? Number.MAX_VALUE));
+  }
+  sampler = mode === "sampler" ? items.sort((a,b) => a.sampler_rank - b.sampler_rank) : [];
+  $("#samplerPlay").hidden = !sampler.length;
+  page = Math.max(0, Math.min(next, Math.ceil(items.length / size) - 1));
+  for (const card of document.querySelectorAll(".scene"))
+    card.setAttribute("aria-pressed", card.dataset.scene === scene);
+  for (const button of $("#tabs").children)
+    button.setAttribute("aria-pressed", !scene && button.dataset.status === mode);
+  $("#matches").textContent = (scenes[scene] || filters[mode][0]) + " · " + count(items.length) + " 首";
+  $("#hint").textContent = filters[mode][2] || "";
+  $("#hint").hidden = !items.length || !filters[mode][2];
+  $("#clear").hidden = !scene && mode === "all" && !query;
+  const start = page * size;
+  const chunk = items.slice(start, start + size);
+  $("#list").replaceChildren();
+  chunk.forEach(addRow);
+  $("#empty").hidden = items.length > 0;
+  $("nav").hidden = items.length <= size;
+  $("#prev").disabled = !page;
+  $("#next").disabled = start + size >= items.length;
+  $("#range").textContent = count(start + 1) + " – " + count(start + chunk.length) + " / " + count(items.length);
+  $("#page").textContent = (page + 1) + " / " + Math.ceil(items.length / size);
+  select(chunk.includes(selected) ? selected : chunk[0] || null);
+}
+function jump(delta) {
+  render(page + delta);
+  $("#tools").scrollIntoView();
+}
+$("#prev").onclick = () => jump(-1);
+$("#next").onclick = () => jump(1);
+$("#search").oninput = () => render(0);
+$("#clear").onclick = () => {
+  scene = "";
+  mode = "all";
+  $("#search").value = "";
+  render(0);
+};
+render(0);
+</script>
+</body>
+</html>

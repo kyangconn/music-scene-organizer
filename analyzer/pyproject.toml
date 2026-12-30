@@ -1,12 +1,17 @@
 [project]
 name = "mso-analyzer"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first music scene analysis for music-scene-organizer"
 requires-python = ">=3.11"
 dependencies = ["mutagen>=1.47", "pyyaml>=6.0"]
 
+[project.optional-dependencies]
+audio = ["numpy>=1.26", "onnxruntime>=1.20"]
+build = ["pyinstaller>=6.10"]
+
 [project.scripts]
 mso-analyze = "mso_analyzer.cli:main"
+mso-desktop = "mso_analyzer.desktop:main"
 
 [build-system]
 requires = ["hatchling"]

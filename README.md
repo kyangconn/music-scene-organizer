@@ -5,15 +5,48 @@
 
 > **NO CLAUDE / 禁止 Claude 处理**：本项目采用 MITNC-1.0。除许可证条款外，本项目明确禁止任何个人或机构使用 Claude、Claude Code 或任何 Anthropic 模型/API（无论直接使用，还是通过第三方 IDE、平台、API 或 Agent 间接调用）读取、复制、修改、审查、训练或以其他方式处理本仓库的任何内容。使用非 Anthropic 工具不受此限。
 
-它刻意与 Music Online 解耦：不连接任何服务也能完成扫描、分类、审核和歌单导出；
-Music Online 实例只是一个**可选**的同步目标，绝不是分类真值。
+## 直接整理曲库
 
-源音频只读——工具不会移动、覆盖或删除原始文件。
+### Linux 桌面或无界面服务器
 
-> 状态：早期骨架。`scan` 与 `stats` 已可用（只读）；`analyze`、`classify`、`review`、
-> `export`、`sync` 已声明并接好开关，但尚未实现——调用时会明确报错，而不是静默什么都不做。
+已运行过第一版的 Linux 用户可直接在项目根目录解压 `mso-linux-refine-v2.zip`。保留原来的模型和输出目录，再次运行脚本，程序会复用 `mso-state.db` 中的标签和三段音频特征，自动补充分析有分歧的曲目。
 
-## 构建与运行
+在仓库根目录执行以下命令。增量包以 Git 提交 `6df710c` 为基线，需覆盖解压到已有项目的根目录。先确认本地没有需要保留的同名改动。
+
+```bash
+bash run-linux.sh "/data/Shared/Music" "$HOME/mso-output"
+```
+
+将第一个目录改成实际曲库位置。第二个目录可以省略，默认在曲库旁边创建「原目录名 - Scenes」。脚本会检查 FFmpeg，首次运行时通过 uv 或 Python 3.11+ 的 venv 和 pip 创建独立环境，校验模型，然后自动生成 M3U8、XSPF、报告与缓存。无需桌面、GPU 或 Go。详细依赖和验证方法见 [Linux 使用说明](analyzer/README.md#linux)。
+
+**用公开链接分享结果时，建议只上传输出目录中的 `share-summary.json`。** 它只含汇总数字。HTML、Markdown、歌单、完整 JSON 和缓存会保留本地路径或曲目信息。
+
+### Windows
+
+**Windows 用户可以把音乐文件夹拖到 `bin\MusicScene.exe` 上。** 也可以双击程序，选好音乐目录和输出目录，点击「自动整理并导出 M3U8」。本机构建的单文件版包含解码器、两个模型和 CPU 推理环境。只需复制这一个文件到曲库所在的 Windows x64 机器。程序运行时不需要联网、Python、GPU 或 Music Online。
+
+默认在曲库旁边生成 `原目录名 - Scenes`。例如 `D:\Music` 对应 `D:\Music - Scenes`。
+
+| 输出 | 用途 |
+| --- | --- |
+| `playlists/*.m3u8` | 将非空场景歌单导入播放器即可。窗口还能勾选 XSPF |
+| `scenes.html` | 本地查看场景分布、筛选、搜索、试听和分类依据 |
+| `mso-state.db` | 保存标签和音频特征。中途停止后，选择原来的输出目录即可续跑 |
+
+**不需要先标注。** 程序逐首分析前、中、后段。宽泛的 House、Electronic、OST 标签不直接投票。即使一首曲目完全没有流派标签，程序也会根据声音选出最匹配的场景。新版报告把「段落变化」与「存疑」分开，前者反映编曲变化，后者反映整体归属不够稳定。两种曲目均已入单。损坏、过短或取样全部静音的文件单列异常。
+
+| 场景 | 主要线索 |
+| --- | --- |
+| 静谧心流 `calm_flow` | 舒缓、变化较少，偏 Ambient 和 Downtempo |
+| 律动跃迁 `kinetic_pulse` | 鼓点突出，节奏推进感强 |
+| 星云漫游 `cosmic_drift` | 空间感、合成器质感，偏 Trance 和 Progressive House |
+| 低频震域 `bass_impact` | 有冲击力的低频与较重的节奏 |
+
+程序只读源音频。请给每个曲库保留独立输出目录，重跑会刷新启用格式的同名歌单和报告。报告含本地路径，浏览器试听取决于格式支持。四种场景是基于预训练模型和声学特征的启发式映射，没有用你的真实听感验证过，得分不代表正确率。
+
+源码、模型下载与出处、命令行自动处理、验证方法见 [分析器说明](analyzer/README.md)。可执行文件和模型是本地产物，不纳入 Git。下文的 Go 命令仍用于只读扫描与统计。
+
+## Go 工具的构建与运行
 
 ```bash
 make build      # 输出 bin/mso
@@ -27,7 +60,7 @@ make build      # 输出 bin/mso
 ./bin/mso stats --top 0 --json   # 全量分布，机器可读
 ```
 
-## 命令与状态
+## Go 命令与状态
 
 `mso help` 只把已实现的命令列在 `Commands` 下；已声明但未实现的命令单独列出并标注开关。
 
@@ -67,7 +100,7 @@ make build      # 输出 bin/mso
 - 大小写不同的写法（`Ambient` / `ambient`）合并计数，展示首次出现的拼写。
 - `3/12` 这类位置写法会被还原成 `3` + 总数 `12`，因为底层标签库只做纯整数解析。
 
-## 配置
+## Go 工具配置
 
 配置文件按顺序查找，取第一个存在的：`./mso.yaml`、`./mso.yml`、
 `$XDG_CONFIG_HOME/mso/config.yaml`（未设置时为 `~/.config/mso/config.yaml`）。

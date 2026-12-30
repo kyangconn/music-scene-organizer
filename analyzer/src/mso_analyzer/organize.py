@@ -24,7 +24,7 @@ from .tags import Track
 
 @dataclass
 class Entry:
-    """One track with its classification."""
+    """Retain the rule result even after a human changes the effective decision."""
 
     track: Track
     decision: presets.Decision
@@ -32,6 +32,31 @@ class Entry:
     raw_genres: tuple[str, ...] = ()
     unknown_values: tuple[str, ...] = ()
     album_suggestion: str | None = None
+    override: str | None = None
+    automatic: presets.Decision = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.automatic = self.decision
+        if self.override is None:
+            return
+        if self.override in presets.PRESETS:
+            self.decision = presets.Decision(
+                presets.Outcome.PRESET, preset=self.override, confidence=1.0, reason="manual selection"
+            )
+        elif self.override == "out_of_scope":
+            self.decision = presets.Decision(presets.Outcome.OUT_OF_SCOPE, reason="manual exclusion")
+        elif self.override == "review":
+            self.decision = presets.Decision(presets.Outcome.REVIEW, reason="manual request for review")
+        else:
+            raise ValueError(f"Unknown scene override for {self.track.path}: {self.override!r}")
+
+
+def album_key(track: Track) -> tuple[str, str] | None:
+    """One identity for album hints and batch review. A missing album is a single."""
+    album = track.album.strip()
+    if not album:
+        return None
+    return album.casefold(), track.display_artist.strip().casefold()
 
 
 @dataclass
@@ -85,7 +110,9 @@ class Library:
         """
         groups: dict[tuple[str, str], AlbumGroup] = {}
         for entry in self.review:
-            key = (entry.track.display_album.casefold(), entry.track.display_artist.casefold())
+            key = album_key(entry.track)
+            if key is None:
+                continue
             group = groups.get(key)
             if group is None:
                 group = AlbumGroup(album=entry.track.display_album, artist=entry.track.display_artist)
@@ -106,7 +133,9 @@ class Library:
         return [entry for entry in self.review if id(entry) not in grouped]
 
 
-def classify(track: Track, *, auto_threshold: float, review_margin: float) -> Entry:
+def classify(
+    track: Track, *, auto_threshold: float, review_margin: float, override: str | None = None
+) -> Entry:
     """Normalise one track's tags and decide."""
     normalized = genre_rules.normalize(list(track.genres))
 
@@ -133,6 +162,7 @@ def classify(track: Track, *, auto_threshold: float, review_margin: float) -> En
         canonical_ids=tuple(dict.fromkeys(evidence + out_of_scope)),
         raw_genres=track.genres,
         unknown_values=tuple(unknown),
+        override=override,
     )
 
 
@@ -142,6 +172,7 @@ def organize(
     auto_threshold: float = 0.65,
     review_margin: float = 0.12,
     suggest_from_album: bool = True,
+    overrides: dict[Path, str] | None = None,
 ) -> Library:
     """Classify every track and annotate the strays with their album's hint."""
     library = Library()
@@ -150,7 +181,12 @@ def organize(
             library.unreadable.append(track.path)
             continue
         library.entries.append(
-            classify(track, auto_threshold=auto_threshold, review_margin=review_margin)
+            classify(
+                track,
+                auto_threshold=auto_threshold,
+                review_margin=review_margin,
+                override=overrides.get(track.path) if overrides else None,
+            )
         )
 
     if suggest_from_album:
@@ -166,10 +202,11 @@ def _suggest_from_album(library: Library) -> None:
     carried into the review sheet for a human to accept in one keystroke, and a
     single confident track can never drag a whole compilation with it.
     """
-    groups: dict[str, list[Entry]] = defaultdict(list)
+    groups: dict[tuple[str, str], list[Entry]] = defaultdict(list)
     for entry in library.entries:
-        if entry.track.album:
-            groups[entry.track.album.casefold()].append(entry)
+        key = album_key(entry.track)
+        if key is not None:
+            groups[key].append(entry)
 
     for entries in groups.values():
         if len(entries) < 2:

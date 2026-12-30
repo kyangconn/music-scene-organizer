@@ -41,3 +41,9 @@ __pycache__/
 *.py[cod]
 .venv/
 analyzer/out/
+analyzer/.venv-*/
+analyzer/models/
+analyzer/build/
+analyzer/dist/
+/out/
+*.db-journal

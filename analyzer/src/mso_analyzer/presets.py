@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from math import isclose
 
 PRESETS: tuple[str, ...] = ("calm_flow", "kinetic_pulse", "cosmic_drift", "bass_impact")
 
@@ -22,25 +23,26 @@ STRONG: dict[str, frozenset[str]] = {
             "drum_and_bass",
             "drumstep",
             "electro_house",
-            "melodic_dubstep",
             "glitch_hop",
             "breakbeat",
             "breaks",
             "big_beat",
-            "future_bass",
             "midtempo",
             "color_bass",
             "bass_music",
             "melodic_bass",
             "neurofunk",
-            "j_core",
-            "techcore",
-            "hardcore_techno",
         }
     ),
     "cosmic_drift": frozenset(
         {
             "trance",
+            "tech_trance",
+            "progressive_trance",
+            "vocal_trance",
+            "hard_trance",
+            "uplifting_trance",
+            "goa_trance",
             "progressive_house",
             "synthwave",
             "darksynth",
@@ -49,10 +51,22 @@ STRONG: dict[str, frozenset[str]] = {
     ),
     "bass_impact": frozenset(
         {
-            "dubstep",
+            "psy_trance",
+            "melodic_dubstep",
+            "deadstep",
+            "deathstep",
             "heavy_bass",
             "hardstyle",
+            "nightcore",
+            "hardcore",
             "happy_hardcore",
+            "hardcore_techno",
+            "j_core",
+            "techcore",
+            "dubcore",
+            "artcore",
+            "haocore",
+            "gabber",
             "frenchcore",
             "pumpcore",
             "speedcore",
@@ -62,13 +76,14 @@ STRONG: dict[str, frozenset[str]] = {
     ),
 }
 
-#: Generic genres: they place a track in a family, but not in a specific scene.
-#: "Electronic" is treated as kinetic_pulse per the library owner's direction;
-#: it is listed here rather than under STRONG so the report can show how much
-#: mass rides on a generic tag.
+#: Preserve the tag-only defaults for broad families. They do not qualify
+#: for the strong-tag bonus when routing by sound.
 GENERIC: dict[str, frozenset[str]] = {
-    "kinetic_pulse": frozenset({"electronic", "dance", "electropop", "synthpop", "techno", "electro"}),
+    "kinetic_pulse": frozenset({
+        "electronic", "dance", "electropop", "synthpop", "techno", "electro", "future_bass",
+    }),
     "cosmic_drift": frozenset({"house"}),
+    "bass_impact": frozenset({"dubstep"}),
 }
 
 STRONG_WEIGHT = 1.0
@@ -104,7 +119,7 @@ class Decision:
 def score(genres: list[str]) -> dict[str, float]:
     """Sum the direct evidence for each preset."""
     scores = {preset: 0.0 for preset in PRESETS}
-    for genre in genres:
+    for genre in dict.fromkeys(genres):
         for preset, anchors in STRONG.items():
             if genre in anchors:
                 scores[preset] += STRONG_WEIGHT
@@ -157,6 +172,13 @@ def decide(
             confidence=share,
             evidence=evidence,
             reason=f"only weak evidence for {best}",
+        )
+    if isclose(best_score, runner_up_score):
+        return Decision(
+            outcome=Outcome.REVIEW,
+            confidence=share,
+            evidence=evidence,
+            reason=f"{best} and {runner_up} have equal evidence",
         )
     if share < auto_threshold:
         return Decision(
