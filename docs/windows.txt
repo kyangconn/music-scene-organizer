@@ -1,0 +1,16 @@
+Music Scene Organizer · Windows x64
+
+1. 完整解压 ZIP，保留许可文件。无需安装 Python 或配置 GPU。
+2. 准备 FFmpeg。已安装并加入 PATH 可以跳过这步。也可以从
+   https://ffmpeg.org/download.html#build-windows 选择 Windows 构建，
+   解压后把 bin 里的 ffmpeg.exe 放到 MusicScene.exe 旁边，或在窗口里选择它。
+3. 双击 MusicScene.exe，选择音乐目录和独立的输出目录，点击整理。
+   也可以把音乐文件夹拖到程序图标上自动开始。
+4. 打开输出目录里的 scenes.html 查看报告。歌单在 playlists/。
+   原文件只读。再次运行会复用缓存并刷新同名报告及歌单。
+
+程序已经包含两个音乐模型，在本机分析，不上传曲库。
+报告、歌单和数据库含曲名或本地路径，请勿随意公开。
+代码许可见 LICENSE。模型使用 CC BY-NC-SA 4.0，详见 THIRD_PARTY.md。
+程序由作者与 OpenAI Codex 协作开发，分类偏好可能和个人听感不同。
+https://github.com/kyangconn/music-scene-organizer

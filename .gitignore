@@ -1,49 +1,69 @@
-# Binaries
+# Local libraries, reports, caches and downloaded models
 /bin/
+/models/
+/out/
+/output/
+/output-*/
+/playlists/
+/data/
+/releases/
+/analyzer/
+*.db
+*.db-*
+*.sqlite*
+*.onnx
+*.m3u8
+*.xspf
+scenes.html
+share-summary.json
+scene-report.md
+needs-review.md
+*.flac
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.aac
+*.wv
+*.ape
+*.wma
+*.aiff
+*.dsf
+!tests/fixtures/tagged.mp3
+!tests/fixtures/untagged.mp3
+!tests/fixtures/tagged.flac
+
+# Local settings
+.env
+.env.*
+mso.yaml
+mso.yml
+config.yaml
+secrets/
+
+# Python, build and package output
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+.uv-cache/
+.ruff_cache/
+.pytest_cache/
+.coverage*
+/build/
+/dist/
 *.exe
-*.exe~
 *.dll
 *.so
 *.dylib
-*.test
+*.spec
+*.zip
+*.tar.gz
+*.7z
 
-# Coverage and profiling output
-*.out
-coverage.*
-*.coverprofile
-profile.cov
-
-# Local configuration and secrets (config-example.yaml stays tracked)
-config.yaml
-mso.yaml
-mso.yml
-secrets/
-.env
-
-# Local state and generated playlists
-*.db
-*.db-shm
-*.db-wal
-/playlists/
-/data/
-
-# Go workspace files
-go.work
-go.work.sum
-
-# Editor and IDE
+# Editors
 .idea/
 .vscode/
 .trae/
-
-# Python analyzer
-__pycache__/
-*.py[cod]
-.venv/
-analyzer/out/
-analyzer/.venv-*/
-analyzer/models/
-analyzer/build/
-analyzer/dist/
-/out/
-*.db-journal
+.DS_Store

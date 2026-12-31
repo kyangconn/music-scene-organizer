@@ -1,0 +1,19 @@
+Music Scene Organizer · Linux
+
+请先完整解压压缩包。需要 FFmpeg，以及 uv 或 Python 3.11 以上版本的 venv、pip。
+Debian 12 / Ubuntu 24.04 可用 sudo apt install ffmpeg python3-venv
+
+在解压目录打开终端：
+  bash run-linux.sh --check
+  bash run-linux.sh "/path/to/music" "$HOME/Music-Scenes"
+
+请替换第一个路径。首次启动从 Python 包源安装依赖到程序目录的 .venv-linux。
+模型已随包提供，后续分析在本地完成。运行时不需要 GPU 或桌面。
+选用独立的输出目录。重复运行会复用缓存并刷新同名歌单和报告。
+浏览器打开输出目录里的 scenes.html 可查看和试听。播放列表保存在 playlists/。
+
+个人数据提示
+歌单、报告和数据库含曲目或本地路径。反馈问题可只附 share-summary.json。
+代码许可见 LICENSE，模型使用 CC BY-NC-SA 4.0，详见 THIRD_PARTY.md。
+程序由作者与 OpenAI Codex 协作开发，分类偏好可能和个人听感不同。
+https://github.com/kyangconn/music-scene-organizer
